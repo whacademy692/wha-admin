@@ -241,6 +241,7 @@ button, input { font: inherit; color: inherit; }
 .side__item svg { width: 1.125rem; height: 1.125rem; flex-shrink: 0; stroke: currentColor; fill: none; }
 .side__item:hover { background: rgba(255,255,255,0.1); }
 .side__item.is-active { background: rgba(255,255,255,0.16); color: #fff; font-weight: 600; }
+a.side__item--link { text-decoration: none; }
 .side__item:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .side__foot { margin-top: auto; display: flex; flex-direction: column; gap: 0.35rem; }
@@ -1030,6 +1031,10 @@ select.input { appearance: auto; background: var(--surface); }
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path stroke-linecap="round" d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path stroke-linecap="round" d="M16 4.5a3.5 3.5 0 010 7M18 20c0-2.4-1-4-2.5-4.6"/></svg>
         Teachers
       </button>
+      <a class="side__item side__item--link" href="./teacher.html" target="_blank" rel="noopener" title="Opens the Teacher panel in a new tab">
+        <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>
+        Teacher Test
+      </a>
       <button class="side__item" data-view="devices" type="button">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="14" height="11" rx="2"/><rect x="17" y="9" width="5" height="11" rx="1.5"/><path stroke-linecap="round" d="M6 19h6"/></svg>
         Devices
