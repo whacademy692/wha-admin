@@ -552,7 +552,16 @@ select.input { appearance: auto; background: var(--surface); }
     <div class="t-topbar"><div><strong>Teacher panel</strong> — <span id="t-name"></span> <span id="t-subjects"></span></div>
       <button class="btn btn--quiet btn--sm" id="t-signout" type="button">Sign out</button></div>
     <div class="t-tabs"><button class="t-tab" data-tab="papers" type="button">Boss Papers</button>
-      <button class="t-tab" data-tab="grading" type="button">Grading</button></div>
+      <button class="t-tab" data-tab="grading" type="button">Grading</button>
+      <button class="t-tab" data-tab="exercise" type="button">Exercise</button>
+      <button class="t-tab" data-tab="whiteboard" type="button">Whiteboard</button></div>
+
+<section data-panel="exercise" hidden>
+      <div class="wb-host" data-board-host="exercise"><div class="wb-bar"><h2 class="wb-title">Exercise</h2></div></div>
+    </section>
+<section data-panel="whiteboard" hidden>
+      <div class="wb-host" data-board-host="whiteboard"><div class="wb-bar"><h2 class="wb-title">Whiteboard</h2></div></div>
+    </section>
 
 <section data-panel="papers" hidden>
       <header class="head">
@@ -767,7 +776,7 @@ select.input { appearance: auto; background: var(--surface); }
     if(!email||!pin){toast('Enter your email and PIN.','bad');return;} busy(btn,true);
     call('teacher/login',{email:email,pin:pin}).then(function(res){setToken(res.token);afterLogin(res);})
     .catch(function(e){toast((e&&e.message)||'Sign-in failed.','bad');}).then(function(){busy(btn,false);});}
-  function switchTab(name){['papers','grading','rechecking'].forEach(function(n){var sec=qs('[data-panel="'+n+'"]');if(sec)sec.hidden=(n!==name);var tab=qs('.t-tab[data-tab="'+n+'"]');if(tab)tab.setAttribute('aria-current',n===name?'true':'false');});}
+  function switchTab(name){['papers','grading','rechecking','exercise','whiteboard'].forEach(function(n){var sec=qs('[data-panel="'+n+'"]');if(sec)sec.hidden=(n!==name);var tab=qs('.t-tab[data-tab="'+n+'"]');if(tab)tab.setAttribute('aria-current',n===name?'true':'false');});if(window.WHABoard)window.WHABoard.sync();}
   function boot(){
     qs('#t-signin').addEventListener('click',function(e){signIn(e.currentTarget);});
     qs('#t-pin').addEventListener('keydown',function(e){if(e.key==='Enter')signIn(qs('#t-signin'));});
@@ -1671,6 +1680,7 @@ window.WHATeacherRecheckBridge = {
 })();
 </script>
 <script src="assets/js/teacher-rechecking.js"></script>
+<script src="assets/js/board-tab.js"></script>
 <script src="assets/js/staff-shell.js"></script>
 </body>
 </html>

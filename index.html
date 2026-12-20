@@ -13,7 +13,7 @@
      being framed (clickjacking). 'unsafe-inline' is required — the whole panel is
      one inline <script> + inline styles. challenges.cloudflare.com = Turnstile
      (S1); script.google.com = the API. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.whacademypk.com https://gbgcaonmdekumluwgwvn.supabase.co https://script.google.com https://script.googleusercontent.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.whacademypk.com https://gbgcaonmdekumluwgwvn.supabase.co https://script.google.com https://script.googleusercontent.com https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com">
 <!-- Audit S1: Cloudflare Turnstile on admin sign-in. OFF until you paste the SITE
      key below (and set TURNSTILE_SECRET_KEY + FLAG_CAPTCHA on the backend). -->
 <script>
@@ -818,6 +818,7 @@ select.input { appearance: auto; background: var(--surface); }
 <link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
 <script src="assets/vendor/katex/katex.min.js"></script>
 <script src="assets/js/katex-render.js"></script>
+<script src="assets/js/board-tab.js"></script>
 <link rel="stylesheet" href="assets/vendor/mathlive/mathlive-static.css">
 <script src="assets/vendor/mathlive/mathlive.min.js"></script>
 <style>
@@ -1026,6 +1027,10 @@ select.input { appearance: auto; background: var(--surface); }
       <button class="side__item" data-view="grading" type="button">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h11l3 3v13H5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 12l2.5 2.5L16 9"/></svg>
         Grading
+      </button>
+      <button class="side__item" data-view="whiteboard" type="button">
+        <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H4z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 20l4-4 4 4"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 12c1.5-3 3-3 4 0s2.500 1 4-2"/></svg>
+        Whiteboard
       </button>
       <button class="side__item" data-view="teachers" type="button">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path stroke-linecap="round" d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path stroke-linecap="round" d="M16 4.5a3.5 3.5 0 010 7M18 20c0-2.4-1-4-2.5-4.6"/></svg>
@@ -1480,6 +1485,10 @@ select.input { appearance: auto; background: var(--surface); }
       </header>
 
       <div id="an-list"><p class="muted">Loading…</p></div>
+    </section>
+
+    <section data-panel="whiteboard" hidden>
+      <div class="wb-host" data-board-host="whiteboard"><div class="wb-bar"><h2 class="wb-title">Whiteboard</h2></div></div>
     </section>
 
   </main>
@@ -2882,6 +2891,7 @@ window.WHAAdminRecheckBridge = {
     if (name === 'olevel') startOlPoll(); else stopOlPoll();
     if (name === 'students') startPresencePoll();
     if (name === 'requests') loadRequests();
+    if (window.WHABoard) window.WHABoard.sync();
   }
 
   function enterConsole(email) {
