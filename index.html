@@ -1028,6 +1028,10 @@ select.input { appearance: auto; background: var(--surface); }
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h11l3 3v13H5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 12l2.5 2.5L16 9"/></svg>
         Grading
       </button>
+      <button class="side__item" data-view="exercise" type="button">
+        <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20l1-4L16 5l3 3L8 19l-4 1z"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 7l3 3"/></svg>
+        Exercise
+      </button>
       <button class="side__item" data-view="whiteboard" type="button">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H4z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 20l4-4 4 4"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 12c1.5-3 3-3 4 0s2.500 1 4-2"/></svg>
         Whiteboard
@@ -1485,6 +1489,10 @@ select.input { appearance: auto; background: var(--surface); }
       </header>
 
       <div id="an-list"><p class="muted">Loading…</p></div>
+    </section>
+
+    <section data-panel="exercise" hidden>
+      <div class="wb-host" data-board-host="exercise"><div class="wb-bar"><h2 class="wb-title">Exercise</h2></div></div>
     </section>
 
     <section data-panel="whiteboard" hidden>
@@ -5775,5 +5783,6 @@ window.WHAAdminRecheckBridge = {
   </div>
 <script src="assets/js/admin-rechecking.js"></script>
 <script src="assets/js/staff-shell.js"></script>
+<script src="assets/js/staff-contrast.js"></script>
 </body>
 </html>

@@ -125,8 +125,12 @@
       app.appendChild(panel);
     }
     tab.addEventListener('click', function () {
-      document.querySelectorAll('.t-tab').forEach(function (x) { x.setAttribute('aria-current', x === tab ? 'true' : 'false'); });
-      document.querySelectorAll('#t-app [data-panel]').forEach(function (p) { p.hidden = p !== panel; });
+      if (window.WHATeacherTabs) window.WHATeacherTabs.switchTab('rechecking');
+      else {
+        document.querySelectorAll('.t-tab').forEach(function (x) { x.setAttribute('aria-current', x === tab ? 'true' : 'false'); });
+        document.querySelectorAll('#t-app [data-panel]').forEach(function (p) { p.hidden = p !== panel; });
+        if (window.WHABoard) window.WHABoard.sync();
+      }
       loadRechecks();
     });
     panel.addEventListener('click', onRecheckClick);

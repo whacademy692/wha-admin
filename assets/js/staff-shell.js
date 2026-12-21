@@ -10,13 +10,13 @@
 (function () {
   'use strict';
   const TEACHER_NAV = ['Boss Papers', 'Grading', 'Rechecking', 'Exercise', 'Whiteboard'];
-  const ADMIN_NAV = ['Students','Overview','Boss Papers','Grading','Teachers','Devices','Insights','Rechecking','Analytics','Whiteboard'];
+  const ADMIN_NAV = ['Students','Overview','Boss Papers','Grading','Teachers','Devices','Insights','Rechecking','Analytics','Exercise','Whiteboard'];
   const STYLE_ID = 'wha-staff-shell-style';
   function norm(v) { return String(v || '').replace(/\s+/g,' ').trim(); }
   function clickables() { return Array.from(document.querySelectorAll('button,a,[role="tab"],[role="button"]')); }
   function byText(label) {
     const t = label.toLowerCase();
-    return clickables().find(el => norm(el.textContent || el.value).toLowerCase() === t) || null;
+    return clickables().find(el => !el.closest('.wha-teacher-sidebar') && norm(el.textContent || el.value).toLowerCase() === t) || null;
   }
   function visible(el) {
     if (!el) return false;
@@ -118,9 +118,18 @@
     document.body.classList.remove('wha-teacher-shell');
   }
 
+  function teacherNavComplete() {
+    const have = document.querySelectorAll('.wha-teacher-sidebar [data-wha-teacher-nav]').length;
+    const want = TEACHER_NAV.filter(l => byText(l)).length;
+    return want <= have;
+  }
+
   function setupTeacher() {
     if (teacherLoginVisible()) { removeTeacherSidebar(); return false; }
-    if (document.querySelector('.wha-teacher-sidebar')) { ensureTeacherEnhancements(); return true; }
+    if (document.querySelector('.wha-teacher-sidebar')) {
+      if (teacherNavComplete()) { ensureTeacherEnhancements(); return true; }
+      removeTeacherSidebar(); /* a tab appeared later (Rechecking): build the menu again with it */
+    }
     const originals = TEACHER_NAV.map(byText).filter(Boolean);
     if (originals.length < 2) return false;
     const root = commonAncestor(originals);
@@ -168,7 +177,10 @@
       b.addEventListener('click',()=>{
         teacherActiveLabel=label;
         syncTeacherActive(label);
-        orig.click();
+        const tabKey=orig.getAttribute&&orig.getAttribute('data-tab');
+        /* open the panel directly; fall back to clicking the original tab button */
+        if(window.WHATeacherTabs&&tabKey){window.WHATeacherTabs.switchTab(tabKey);if(tabKey==='rechecking')orig.click();}
+        else orig.click();
 
         requestAnimationFrame(()=>syncTeacherActive(label));
         setTimeout(()=>syncTeacherActive(label),100);

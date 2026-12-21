@@ -776,12 +776,25 @@ select.input { appearance: auto; background: var(--surface); }
     if(!email||!pin){toast('Enter your email and PIN.','bad');return;} busy(btn,true);
     call('teacher/login',{email:email,pin:pin}).then(function(res){setToken(res.token);afterLogin(res);})
     .catch(function(e){toast((e&&e.message)||'Sign-in failed.','bad');}).then(function(){busy(btn,false);});}
-  function switchTab(name){['papers','grading','rechecking','exercise','whiteboard'].forEach(function(n){var sec=qs('[data-panel="'+n+'"]');if(sec)sec.hidden=(n!==name);var tab=qs('.t-tab[data-tab="'+n+'"]');if(tab)tab.setAttribute('aria-current',n===name?'true':'false');});if(window.WHABoard)window.WHABoard.sync();}
+  var TAB_NAMES=['papers','grading','rechecking','exercise','whiteboard'];
+  function switchTab(name){
+    if(TAB_NAMES.indexOf(name)<0)return;
+    TAB_NAMES.forEach(function(n){var sec=qs('[data-panel="'+n+'"]');if(sec)sec.hidden=(n!==name);var tab=qs('.t-tab[data-tab="'+n+'"]');if(tab)tab.setAttribute('aria-current',n===name?'true':'false');});
+    if(window.WHABoard){try{window.WHABoard.sync();}catch(e){}}
+    else document.body.classList.remove('wha-board-open');
+    try{window.scrollTo(0,0);}catch(e){}
+  }
+  /* One handler for every tab button (also the Rechecking one added later, and the left menu):
+     it runs first, so a tab always opens even if another script is slow or fails. */
+  window.WHATeacherTabs={switchTab:switchTab};
+  document.addEventListener('click',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.t-tab[data-tab]'):null;
+    if(t)switchTab(t.getAttribute('data-tab'));
+  },true);
   function boot(){
     qs('#t-signin').addEventListener('click',function(e){signIn(e.currentTarget);});
     qs('#t-pin').addEventListener('keydown',function(e){if(e.key==='Enter')signIn(qs('#t-signin'));});
     qs('#t-signout').addEventListener('click',function(){endSession();});
-    document.querySelectorAll('.t-tab').forEach(function(b){b.addEventListener('click',function(){switchTab(b.getAttribute('data-tab'));});});
     switchTab('papers');
     var tok=loadToken();
     if(tok){teacherToken=tok;authed('teacher/mySubjects',{}).then(function(res){afterLogin(res);}).catch(function(){endSession();});}
@@ -1682,5 +1695,6 @@ window.WHATeacherRecheckBridge = {
 <script src="assets/js/teacher-rechecking.js"></script>
 <script src="assets/js/board-tab.js"></script>
 <script src="assets/js/staff-shell.js"></script>
+<script src="assets/js/staff-contrast.js"></script>
 </body>
 </html>

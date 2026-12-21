@@ -371,3 +371,10 @@ body.wha-teacher-shell .wha-staff-notification-bell:hover,
 body.wha-teacher-shell .wha-staff-notification-bell:focus-visible {
   background: var(--wt-secondary, var(--wt-primary, #4338ca));
 }
+
+/* Admin: the bell floats at the top right, so panel headers keep clear of it
+   (the buttons "Refresh", "Refresh list" and the board links used to sit under it). */
+body.wha-admin-shell .main > section > .head,
+body.wha-admin-shell .main > section > .wb-host > .wb-bar {
+  padding-right: 7.5rem;
+}
