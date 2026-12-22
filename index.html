@@ -654,7 +654,7 @@ select.input { appearance: auto; background: var(--surface); }
 .vh__brand{font-size:1.3rem;font-weight:800;color:#0f766e;}
 .vh__title{font-size:1rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#334155;}
 .vmeta{font-size:.82rem;color:#475569;margin-bottom:12px;}
-.vtab{width:100%;border-collapse:collapse;}
+.vtab{width:100%;min-width:0;border-collapse:collapse;}
 .vtab td{padding:7px 4px;border-bottom:1px solid #e2e8f0;font-size:.92rem;vertical-align:top;}
 .vtab td:first-child{color:#64748b;width:42%;}
 .vtab td:last-child{font-weight:600;}
@@ -819,6 +819,7 @@ select.input { appearance: auto; background: var(--surface); }
 <script src="assets/vendor/katex/katex.min.js"></script>
 <script src="assets/js/katex-render.js"></script>
 <script src="assets/js/board-tab.js"></script>
+<script src="assets/js/pdf-save.js"></script>
 <link rel="stylesheet" href="assets/vendor/mathlive/mathlive-static.css">
 <script src="assets/vendor/mathlive/mathlive.min.js"></script>
 <style>
@@ -2352,7 +2353,7 @@ window.WHAAdminRecheckBridge = {
       '<div class="vmodal__card">' +
         '<div class="vmodal__bar no-print">' +
           '<strong>Fee voucher</strong>' +
-          '<span><button class="btn btn--primary btn--sm" data-vact="print">Print / Save PDF</button> ' +
+          '<span><button class="btn btn--primary btn--sm" data-vact="pdf">Save PDF</button> ' +
           '<button class="btn btn--quiet btn--sm" data-vact="close">Close</button></span>' +
         '</div>' +
         '<div class="vform no-print">' +
@@ -2419,9 +2420,15 @@ window.WHAAdminRecheckBridge = {
     ['v-month','v-join'].forEach(function(id){ var el=qs('#'+id); if(el) el.addEventListener('input', function(){ suggest(); render(); }); });
     (function(){ var a = qs('#v-amt'); if (a) a.addEventListener('input', function(){ amtTouched = true; }); })();
     ['v-month','v-due','v-amt','v-note'].forEach(function(id){ var el=qs('#'+id); if(el) el.addEventListener('input', render); });
+    function saveVoucher(btn){
+      btn.disabled = true; btn.textContent = 'Saving...';
+      var done = function(label){ btn.disabled = false; btn.textContent = label; };
+      window.WHAPdf.save({ main: qs('#v-sheet'), title: 'Fee voucher', plain: true, name: 'WHA fee voucher ' + (sid || 'student') + ' ' + qs('#v-month').value + '.pdf' })
+        .then(function(){ done('Saved to Downloads'); }, function(){ done('Save PDF'); alert('The PDF could not be made. Please try again.'); });
+    }
     wrap.addEventListener('click', function(e){
       var b = e.target.closest ? e.target.closest('[data-vact]') : null;
-      if (b){ if (b.getAttribute('data-vact')==='print') window.print(); else closeVoucher(); return; }
+      if (b){ if (b.getAttribute('data-vact')==='pdf') saveVoucher(b); else closeVoucher(); return; }
       if (e.target === wrap) closeVoucher();
     });
   }
