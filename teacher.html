@@ -1678,6 +1678,7 @@ select.input { appearance: auto; background: var(--surface); }
     p.token = getToken();
     return call(operation, p);
   }
+  window.WHAPenPass = function () { return authed('staff/penPass', {}); }; // used by assets/js/board-tab.js
 window.WHATeacherRecheckBridge = {
   authed: authed,
   toast: toast,
@@ -1693,7 +1694,7 @@ window.WHATeacherRecheckBridge = {
 })();
 </script>
 <script src="assets/js/teacher-rechecking.js"></script>
-<script src="assets/js/board-tab.js"></script>
+<script src="assets/js/board-tab.js?v=20261227"></script>
 <script src="assets/js/staff-shell.js"></script>
 <script src="assets/js/staff-contrast.js"></script>
 </body>

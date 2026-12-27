@@ -5,8 +5,22 @@
   'use strict';
   var SRC = { whiteboard: 'board/' };
   var SOLUTIONS = 'https://whacademypk.com/games/exercise-solutions.html';
-  /* ?pen=1 switches the teacher pen on in this browser (the pen lives on the real page, nothing is framed) */
-  var SOLUTIONS_PEN = SOLUTIONS + '?pen=1';
+  /* The pen lives on the real page (nothing is framed). Each opening gets a signed pass from the server;
+     the page keeps it for that tab only and asks the server before it shows the pen. */
+  function openWithPen(note) {
+    var tab = window.open('', '_blank');
+    if (!tab) { note.textContent = 'Your browser blocked the new tab. Allow pop-ups for this panel and press again.'; return; }
+    tab.opener = null;
+    note.textContent = 'Opening…';
+    Promise.resolve().then(function () { return window.WHAPenPass(); }).then(function (d) {
+      if (!d || !d.pass) throw new Error('The server did not give a pen pass.');
+      tab.location.replace(SOLUTIONS + '#penpass=' + d.pass);
+      note.textContent = '';
+    }).catch(function (e) {
+      tab.close();
+      note.textContent = 'Could not open the pen: ' + ((e && e.message) || 'please sign in again.');
+    });
+  }
 
   var css = document.createElement('style');
   css.textContent =
@@ -19,7 +33,7 @@
     '.wb-launch{max-width:760px;margin:8px 0 0;padding:22px 24px;border:2px solid rgba(100,116,139,.4);border-radius:16px}' +
     '.wb-launch p{margin:0 0 12px;font-size:19px;line-height:1.55;color:inherit}' +
     '.wb-launch ul{margin:0 0 16px;padding-left:24px;font-size:19px;line-height:1.6;color:inherit}' +
-    '.wb-go{display:inline-block;padding:14px 26px;border-radius:12px;background:#4f46e5;color:#fff;font-size:20px;font-weight:800;text-decoration:none}' +
+    '.wb-go{display:inline-block;border:0;cursor:pointer;font-family:inherit;padding:14px 26px;border-radius:12px;background:#4f46e5;color:#fff;font-size:20px;font-weight:800;text-decoration:none}' +
     '.wb-go:hover{background:#4338ca}' +
     'body.wha-board-open .t-attn{display:none}';
   document.head.appendChild(css);
@@ -35,16 +49,19 @@
       'Pen, highlighter, eraser, shapes and text. Drag the toolbar anywhere on the screen.',
       'Select any writing, shape or text to move it. Click one side of a shape to give only that side its own colour or thickness.',
       'Your writing stays saved in this browser after you close the tab, until you press Clear everything.',
-      'Sign in there with the Max-plan account made for you, so every solution of your subject opens.'
+      'Sign in there with the Max-plan account made for you, so every solution of your subject opens.',
+      'The pen works only in the tab this button opens, for 12 hours. Students never get it.'
     ].forEach(function (t) { var li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
     box.appendChild(ul);
-    var go = document.createElement('a');
+    var go = document.createElement('button');
+    go.type = 'button';
     go.className = 'wb-go';
-    go.href = SOLUTIONS_PEN;
-    go.target = '_blank';
-    go.rel = 'noopener noreferrer';
     go.textContent = 'Open Exercise Solutions with pen';
+    var note = p('');
+    note.setAttribute('role', 'status');
+    go.addEventListener('click', function () { openWithPen(note); });
     box.appendChild(go);
+    box.appendChild(note);
     host.appendChild(box);
   }
 
