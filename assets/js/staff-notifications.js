@@ -86,6 +86,7 @@
       BossSubmission: 'Boss Battle',
       Recheck: 'Rechecking',
       Announcement: 'Announcement',
+      Broadcast: 'Announcement',
       Security: 'Security',
       AccountStatus: 'Account'
     };
@@ -221,12 +222,51 @@
         notificationType: String(row.notificationType || ''),
         title: String(row.title || ''),
         message: String(row.message || ''),
+        kind: String((row.data && row.data.kind) || ''),
         createdAt: String(row.createdAt || ''),
         expiresAt: row.expiresAt || null,
         isRead: !!row.isRead,
         readAt: row.readAt || null
       })).filter((row) => row.notificationId)
     };
+  }
+
+  /* Unread announcements pop up once, over a blurred dashboard. */
+  function showAnnouncements(rows) {
+    const list = rows.filter((n) => !n.isRead && n.kind === 'announcement');
+    if (!list.length || document.querySelector('.wha-ann')) return;
+    const before = document.activeElement;
+    const back = el('div', 'wha-ann');
+    const card = el('section', 'wha-ann__card');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-labelledby', 'wha-ann-title');
+    const head = el('h2', 'wha-ann__head', list.length > 1 ? 'New announcements' : 'New announcement');
+    head.id = 'wha-ann-title';
+    const body = el('div', 'wha-ann__body');
+    list.forEach((n) => {
+      const item = el('article', 'wha-ann__item');
+      item.append(el('h3', '', n.title), el('p', '', n.message), el('time', '', formatTime(n.createdAt)));
+      body.appendChild(item);
+    });
+    const ok = el('button', 'wha-ann__ok', 'OK, got it');
+    ok.type = 'button';
+    const onKey = (e) => {
+      if (e.key === 'Escape') close();
+      else if (e.key === 'Tab') { e.preventDefault(); ok.focus(); }
+    };
+    function close() {
+      document.removeEventListener('keydown', onKey, true);
+      back.remove();
+      if (before && before.focus) before.focus();
+      list.forEach((n) => markRead(n.notificationId));
+    }
+    ok.addEventListener('click', close);
+    document.addEventListener('keydown', onKey, true);
+    card.append(head, body, ok);
+    back.appendChild(card);
+    document.body.appendChild(back);
+    ok.focus();
   }
 
   function render() {
@@ -346,10 +386,12 @@
     try {
       const payload = await call('staff/notifications/list', {});
       const next = normalize(payload);
+      const firstLoad = !state.loadedOnce;
       maybeToast(next.notifications);
       state.notifications = next.notifications;
       state.unreadCount = next.unreadCount;
       state.loadedOnce = true;
+      if (firstLoad && state.role === 'Teacher') showAnnouncements(state.notifications);
     } catch (err) {
       if (userInitiated) {
         toast((err && err.message) || 'Could not load notifications.', 'bad');
@@ -471,6 +513,7 @@
     removeBell();
     const backdrop = document.getElementById('wha-staff-notification-backdrop');
     if (backdrop) backdrop.remove();
+    document.querySelectorAll('.wha-ann').forEach((node) => node.remove());
     document.body.classList.remove('wha-staff-notification-open');
     delete document.body.dataset.whaNotificationRole;
 

@@ -310,14 +310,14 @@
     if (!document.querySelector('link[data-wha-staff-notifications]')) {
       const css = document.createElement('link');
       css.rel = 'stylesheet';
-      css.href = 'assets/css/staff-notifications.css?v=20260925';
+      css.href = 'assets/css/staff-notifications.css?v=20261227';
       css.dataset.whaStaffNotifications = '1';
       document.head.appendChild(css);
     }
 
     if (!document.querySelector('script[data-wha-staff-notifications]')) {
       const js = document.createElement('script');
-      js.src = 'assets/js/staff-notifications.js?v=20260925';
+      js.src = 'assets/js/staff-notifications.js?v=20261227';
       js.defer = true;
       js.dataset.whaStaffNotifications = '1';
       document.body.appendChild(js);

@@ -811,6 +811,13 @@ select.input { appearance: auto; background: var(--surface); }
 .an-trend-card { margin-bottom: 16px; }
 .an-trend-chart { margin-top: 10px; }
 .an-trend-chart svg { width: 100%; height: auto; display: block; }
+.ann-form { display: flex; flex-direction: column; gap: 0.85rem; max-width: 40rem; margin-bottom: 1.25rem; }
+.ann-form textarea { resize: vertical; min-height: 7rem; font: inherit; }
+.ann-item { margin-bottom: 0.75rem; max-width: 40rem; overflow-wrap: anywhere; }
+.ann-item.is-over { opacity: 0.65; }
+.ann-item__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+.ann-item__msg { white-space: pre-line; margin: 0.4rem 0; }
+.ann-note { color: var(--muted); font-size: 0.875rem; margin: 0; }
 </style>
 <!-- Boss-Battle "steps" question type: self-hosted KaTeX (CDN blocked by CSP)
      + the shared render helper. Loaded here so window.katex / window.MathText
@@ -1048,6 +1055,10 @@ select.input { appearance: auto; background: var(--surface); }
       <button class="side__item" data-view="devices" type="button">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="14" height="11" rx="2"/><rect x="17" y="9" width="5" height="11" rx="1.5"/><path stroke-linecap="round" d="M6 19h6"/></svg>
         Devices
+      </button>
+      <button class="side__item" data-view="announcements" type="button">
+        <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 10v4h3l9 5V5l-9 5H4zM19 9a4 4 0 010 6M7 14l1 5h3"/></svg>
+        Announcements
       </button>
       <button class="side__item" data-view="insights" type="button">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 01-2 2H8l-4 4V5a2 2 0 012-2h13a2 2 0 012 2z"/><path stroke-linecap="round" d="M8 9h8M8 13h5"/></svg>
@@ -1446,6 +1457,37 @@ select.input { appearance: auto; background: var(--surface); }
       </div>
     </section>
 
+    <section data-panel="announcements" hidden>
+      <header class="head">
+        <div>
+          <h1 class="head__title">Announcements</h1>
+          <p class="head__sub">Shows under the bell, and pops up once when they next open their dashboard.</p>
+        </div>
+        <button class="btn btn--quiet btn--sm" data-act="refresh-announcements" type="button">Refresh</button>
+      </header>
+
+      <div class="panel ann-form">
+        <label class="field"><span class="field__label">Who should see it</span>
+          <select class="input" id="ann-audience">
+            <option value="both">Teachers and students</option>
+            <option value="students">Only students</option>
+            <option value="teachers">Only teachers</option>
+          </select></label>
+        <label class="field"><span class="field__label">Title</span>
+          <input class="input" id="ann-title" maxlength="120" placeholder="e.g. Holiday on Monday"></label>
+        <label class="field"><span class="field__label">Message</span>
+          <textarea class="input" id="ann-message" rows="5" maxlength="1500" placeholder="Write the announcement"></textarea></label>
+        <label class="field"><span class="field__label">Show it for</span>
+          <select class="input" id="ann-days">
+            <option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>7 days</option>
+            <option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option>
+          </select></label>
+        <button class="btn btn--primary" data-act="send-announcement" type="button">Send announcement</button>
+      </div>
+
+      <div id="ann-list"></div>
+    </section>
+
     <section data-panel="insights" hidden>
       <header class="head">
         <div>
@@ -1725,7 +1767,7 @@ select.input { appearance: auto; background: var(--surface); }
   // Turnstile token is single-use, and re-sending a write could double-apply.
   var RETRYABLE_OPS = {
     'insights/adminList': 1, 'insights/approved': 1,
-    'admin/statistics': 1, 'admin/searchStudents': 1, 'admin/olevelInvite/list': 1, 'admin/listTeachers': 1, 'admin/devices': 1,
+    'admin/statistics': 1, 'admin/searchStudents': 1, 'admin/olevelInvite/list': 1, 'admin/listTeachers': 1, 'admin/devices': 1, 'admin/announcements/list': 1,
     'admin/listPromotions': 1, 'admin/listUpgradeRequests': 1, 'admin/requests/list': 1,
     'bossbattle/admin/listPapers': 1, 'bossbattle/admin/listSubmissions': 1,
     'bossbattle/admin/getPaperForEdit': 1, 'bossbattle/admin/submissionForGrading': 1
@@ -2895,11 +2937,66 @@ window.WHAAdminRecheckBridge = {
       .then(function () { busy(button, false); });
   }
 
+  // ==========================================================================
+  // ANNOUNCEMENTS
+  // ==========================================================================
+  var ANN_WHO = { both: 'Teachers and students', students: 'Only students', teachers: 'Only teachers' };
+
+  function annWhen(value) {
+    var d = new Date(value || '');
+    return isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  function loadAnnouncements() {
+    var box = qs('#ann-list');
+    box.innerHTML = '<p class="ann-note">Loading…</p>';
+    return authed('admin/announcements/list', {}).then(function (data) {
+      var rows = data.announcements || [];
+      if (!rows.length) { box.innerHTML = '<p class="ann-note">No announcements yet.</p>'; return; }
+      box.innerHTML = rows.map(function (a) {
+        var over = a.expiresAt && Date.parse(a.expiresAt) <= Date.now();
+        return '<article class="panel ann-item' + (over ? ' is-over' : '') + '">' +
+          '<div class="ann-item__top"><strong>' + esc(a.title) + '</strong>' +
+          '<button class="btn btn--danger btn--sm" type="button" data-act="delete-announcement" data-id="' + esc(a.announcementId) + '">Delete</button></div>' +
+          '<p class="ann-item__msg">' + esc(a.message) + '</p>' +
+          '<p class="ann-note">' + esc(ANN_WHO[a.audience] || '') + ' · sent ' + esc(annWhen(a.createdAt)) +
+          (a.expiresAt ? ' · ' + (over ? 'ended ' : 'ends ') + esc(annWhen(a.expiresAt)) : '') + '</p></article>';
+      }).join('');
+    }).catch(function (err) {
+      box.innerHTML = '<p class="ann-note">' + esc((err && err.message) || 'Could not load announcements.') + '</p>';
+    });
+  }
+
+  function sendAnnouncement(button) {
+    var title = qs('#ann-title').value.trim(), message = qs('#ann-message').value.trim();
+    if (!title || !message) { toast('Write a title and a message first.', 'bad'); return; }
+    var who = qs('#ann-audience').value;
+    if (!window.confirm('Send this announcement to: ' + ANN_WHO[who] + '?')) return;
+    busy(button, true);
+    authed('admin/announcements/create', { title: title, message: message, audience: who, days: Number(qs('#ann-days').value) })
+      .then(function () {
+        qs('#ann-title').value = ''; qs('#ann-message').value = '';
+        toast('Announcement sent.', 'ok');
+        return loadAnnouncements();
+      })
+      .catch(function (err) { toast((err && err.message) || 'Could not send.', 'bad'); })
+      .then(function () { busy(button, false); });
+  }
+
+  function deleteAnnouncement(button) {
+    if (!window.confirm('Delete this announcement for everyone?')) return;
+    busy(button, true);
+    authed('admin/announcements/delete', { announcementId: button.dataset.id })
+      .then(function () { toast('Announcement deleted.', 'ok'); return loadAnnouncements(); })
+      .catch(function (err) { toast((err && err.message) || 'Could not delete.', 'bad'); busy(button, false); });
+  }
+
   function showView(name) {
     qsa('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     qsa('[data-view]').forEach(function (b) { b.classList.toggle('is-active', b.dataset.view === name); });
     if (name === 'overview') loadStats();
     if (name === 'devices') loadDevices();
+    if (name === 'announcements') loadAnnouncements();
     if (name === 'papers') loadPapers();
     if (name === 'archived') loadArchived();
     if (name === 'fees') loadFees();
@@ -5734,7 +5831,7 @@ window.WHAAdminRecheckBridge = {
       authed('admin/logout', {}).catch(function () { /* sign out locally regardless */ })
         .then(function () { endSession('Signed out.'); });
     }
-    if (t.dataset.act === 'refresh-devices') loadDevices();
+    if (t.dataset.act === 'refresh-devices') loadDevices(); if (t.dataset.act === 'refresh-announcements') loadAnnouncements(); if (t.dataset.act === 'send-announcement') sendAnnouncement(t); if (t.dataset.act === 'delete-announcement') deleteAnnouncement(t);
     if (t.dataset.act === 'revoke') revokeDevice(t.dataset.device, t);
     if (t.dataset.act === 'revoke-all') revokeAll(t);
     if (t.dataset.act === 'close') closeDialog();
