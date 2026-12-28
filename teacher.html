@@ -518,6 +518,7 @@ select.input { appearance: auto; background: var(--surface); }
 
 
 
+  .t-eye{position:relative;display:block}.t-eye .input{width:100%;padding-right:48px}.t-eye button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;display:flex;align-items:center;justify-content:center;background:none;border:0;border-radius:8px;color:var(--muted);cursor:pointer}.t-eye button[aria-pressed="false"] .t-eye__off{display:none}
   .t-gate{max-width:420px;margin:8vh auto;padding:2rem}.t-brand{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.3rem;margin-bottom:1.25rem}.t-brand img{display:block;width:104px;height:104px;object-fit:contain}.t-brand b{font-size:1.35rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--brand-deep)}.t-brand span{font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}.t-gate .field{margin-bottom:1rem}
   .t-topbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
   .t-tabs{display:flex;gap:.5rem;margin-bottom:1rem}
@@ -543,7 +544,7 @@ select.input { appearance: auto; background: var(--surface); }
     <label class="field"><span class="field__label">Email</span>
       <input class="input" id="t-email" type="email" autocomplete="username" placeholder="you@example.com"></label>
     <label class="field"><span class="field__label">PIN</span>
-      <input class="input" id="t-pin" type="password" autocomplete="current-password" placeholder="Your PIN (letters & numbers)"></label>
+      <span class="t-eye"><input class="input" id="t-pin" type="password" autocomplete="current-password" placeholder="Your PIN (letters & numbers)"><button type="button" id="t-eye" aria-label="Show PIN" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="t-eye__off" d="M4 4l16 16"/></svg></button></span></label>
     <button class="btn btn--primary" id="t-signin" type="button" style="width:100%;">Sign in</button>
   </div>
 
@@ -794,6 +795,7 @@ select.input { appearance: auto; background: var(--surface); }
   function boot(){
     qs('#t-signin').addEventListener('click',function(e){signIn(e.currentTarget);});
     qs('#t-pin').addEventListener('keydown',function(e){if(e.key==='Enter')signIn(qs('#t-signin'));});
+    qs('#t-eye').addEventListener('click',function(){var i=qs('#t-pin'),show=i.type==='password';i.type=show?'text':'password';this.setAttribute('aria-pressed',String(show));this.setAttribute('aria-label',show?'Hide PIN':'Show PIN');});
     qs('#t-signout').addEventListener('click',function(){endSession();});
     switchTab('papers');
     var tok=loadToken();
