@@ -824,7 +824,7 @@ select.input { appearance: auto; background: var(--surface); }
      exist before the panel's inline script runs. -->
 <link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
 <script src="assets/vendor/katex/katex.min.js"></script>
-<script src="assets/js/katex-render.js"></script>
+<script src="assets/js/katex-render.js"></script><script src="assets/js/boss-edit.js?v=20261228"></script>
 <script src="assets/js/board-tab.js?v=20261227"></script>
 <script src="assets/js/pdf-save.js"></script>
 <link rel="stylesheet" href="assets/vendor/mathlive/mathlive-static.css">
@@ -3149,6 +3149,7 @@ window.WHAAdminRecheckBridge = {
       ? qbuild.map(questionCard).join('')
       : '<div class="empty"><p>No questions yet. Use the buttons below to add MCQ, short, long or steps questions.</p></div>';
     if (window.MathText) MathText.render(host);
+    if (window.WHABossEdit) WHABossEdit.afterRender(qbuild, host);
     updateTotal();
   }
 
@@ -3292,7 +3293,7 @@ window.WHAAdminRecheckBridge = {
         } else {
           out.maxLines = Number(q.maxLines) || DEFAULT_LINES[q.type];
         }
-        return out;
+        return window.WHABossEdit ? WHABossEdit.toPayload(q, out) : out;
       })
     };
   }
@@ -3347,27 +3348,47 @@ window.WHAAdminRecheckBridge = {
       .then(function () { busy(button, false); });
   }
 
+  var paperList = [], paperClass = null;   // Existing papers: class cards first, then one class
   function renderPapers(list) {
+    paperList = list;
     var host = qs('#ba-papers-list');
-    if (!list.length) { host.innerHTML = '<div class="empty"><p>No papers yet. Build one above.</p></div>'; return; }
+    if (!list.length) { paperClass = null; host.innerHTML = '<div class="empty"><p>No papers yet. Build one above.</p></div>'; return; }
+    var byClass = {};
+    list.forEach(function (p) { (byClass[p.classLevel] = byClass[p.classLevel] || []).push(p); });
+    if (paperClass === null || !byClass[paperClass]) {
+      paperClass = null;
+      host.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.75rem">' +
+        Object.keys(byClass).sort(function (a, b) { return Number(a) - Number(b); }).map(function (c) {
+          var live = byClass[c].filter(function (p) { return p.status === 'Active'; }).length;
+          return '<button type="button" class="panel" data-act="paper-class" data-class="' + esc(c) + '" style="text-align:left;cursor:pointer;margin:0;color:inherit;font:inherit">' +
+            '<div class="pp-row__title">Class ' + esc(c) + '</div><div class="cell-sub">' + byClass[c].length + ' paper(s) · ' + live + ' active</div></button>';
+        }).join('') + '</div>';
+      return;
+    }
     var order = { Active: 0, Draft: 1, Past: 2 };
-    list.sort(function (a, b) {
-      return (order[a.status] == null ? 9 : order[a.status]) - (order[b.status] == null ? 9 : order[b.status])
-        || String(a.level).localeCompare(String(b.level));
+    var rows = byClass[paperClass].slice().sort(function (a, b) {
+      return String(a.subject).localeCompare(String(b.subject)) || String(a.level).localeCompare(String(b.level))
+        || (order[a.status] - order[b.status]) || String(a.title).localeCompare(String(b.title), undefined, { numeric: true });
     });
-    host.innerHTML = list.map(function (p) {
-      var pill = '<span class="pp-pill pp-pill--' + String(p.status).toLowerCase() + '">' + esc(p.status) + '</span>';
-      var act = (p.status === 'Active')
-        ? '<span class="muted" style="font-size:.8125rem;">Live now</span>'
-        : '<button class="btn btn--secondary btn--sm" type="button" data-act="activate-paper" data-paper="' + esc(p.paperId) + '">Activate</button>';
-      var editBtn = '<button class="btn btn--quiet btn--sm" type="button" data-act="edit-paper" data-paper="' + esc(p.paperId) + '">Edit</button>';
-      var meta = [esc(p.level), 'Class ' + esc(p.classLevel), (p.subject ? esc(p.subject) : ''), esc(p.questionCount) + ' Q', esc(p.totalMarks) + ' marks']
-        .filter(function (x) { return x; }).join(' · ');
-      return '<div class="pp-row">' +
-        '<div class="pp-row__main"><div class="pp-row__title">' + esc(p.title) + '</div>' +
-        '<div class="cell-sub">' + meta + '</div></div>' +
-        '<div class="pp-row__side">' + pill + editBtn + act + '</div></div>';
-    }).join('');
+    var subject = null;
+    host.innerHTML = '<p><button class="btn btn--quiet btn--sm" type="button" data-act="paper-classes">← All classes</button> <strong>Class ' + esc(paperClass) + '</strong></p>' +
+      rows.map(function (p) {
+        var head = '';
+        if ((p.subject || 'Whole class') !== subject) { subject = p.subject || 'Whole class'; head = '<h3 style="margin:1rem 0 .25rem">' + esc(subject) + '</h3>'; }
+        var id = ' data-paper="' + esc(p.paperId) + '" data-title="' + esc(p.title) + '"';
+        var pill = '<span class="pp-pill pp-pill--' + String(p.status).toLowerCase() + '">' + esc(p.status) + '</span>';
+        var act = (p.status === 'Active')
+          ? '<button class="btn btn--secondary btn--sm" type="button" data-act="deactivate-paper"' + id + '>Deactivate</button>'
+          : '<button class="btn btn--secondary btn--sm" type="button" data-act="activate-paper"' + id + '>Activate</button>';
+        var meta = [esc(p.level), esc(p.questionCount) + ' Q', esc(p.totalMarks) + ' marks', (p.boardExam ? 'Board pattern' : '')]
+          .filter(function (x) { return x; }).join(' · ');
+        return head + '<div class="pp-row">' +
+          '<div class="pp-row__main"><div class="pp-row__title">' + esc(p.title) + '</div>' +
+          '<div class="cell-sub">' + meta + '</div></div>' +
+          '<div class="pp-row__side" style="flex-wrap:wrap">' + pill +
+          '<button class="btn btn--quiet btn--sm" type="button" data-act="edit-paper"' + id + '>Edit</button>' + act +
+          '<button class="btn btn--quiet btn--sm" type="button" data-act="delete-paper"' + id + '>Delete</button></div></div>';
+      }).join('');
   }
 
   function loadPapers() {
@@ -3383,6 +3404,22 @@ window.WHAAdminRecheckBridge = {
     if (!t) return;
     var act = t.getAttribute('data-act');
     if (act === 'edit-paper') return loadPaperForEdit(t.getAttribute('data-paper'));
+    if (act === 'paper-class') { paperClass = t.getAttribute('data-class'); return renderPapers(paperList); }
+    if (act === 'paper-classes') { paperClass = null; return renderPapers(paperList); }
+    if (act === 'deactivate-paper' || act === 'delete-paper') {
+      var del = act === 'delete-paper', pid = t.getAttribute('data-paper'), name = t.getAttribute('data-title');
+      if (!window.confirm(del ? 'Delete "' + name + '" permanently? This cannot be undone.'
+        : 'Deactivate "' + name + '"? Students will not be able to attempt it.')) return;
+      busy(t, true);
+      authed(del ? 'bossbattle/admin/deletePaper' : 'bossbattle/admin/deactivatePaper', { paperId: pid })
+        .then(function (res) {
+          toast(del ? 'Paper deleted.' : (res && res.status === 'Past' ? 'Deactivated. Students who attempted it still see it under past papers.' : 'Deactivated. It is now a draft.'), 'ok');
+          if (editingPaperId === pid) resetBuilder();
+          loadPapers();
+        })
+        .catch(function (e3) { busy(t, false); fail(e3, del ? 'Could not delete the paper.' : 'Could not deactivate the paper.'); });
+      return;
+    }
     if (act === 'activate-paper') {
       busy(t, true);
       authed('bossbattle/admin/activatePaper', { paperId: t.getAttribute('data-paper') })
@@ -3409,7 +3446,7 @@ window.WHAAdminRecheckBridge = {
     } else {
       b.maxLines = Number(q.maxLines) || DEFAULT_LINES[q.type];
     }
-    return b;
+    return window.WHABossEdit ? WHABossEdit.fromStored(q, b) : b;
   }
 
   function loadPaperForEdit(paperId) {
@@ -3424,6 +3461,7 @@ window.WHAAdminRecheckBridge = {
         qs('#ba-desc').value = p.description || '';
         if (qs('#ba-instructions')) qs('#ba-instructions').value = p.instructions || '';
         qseq = 0;
+        if (window.WHABossEdit) WHABossEdit.lock(p.boardExam, p.totalMarks);
         qbuild = (p.questions || []).map(paperQToBuilder);
         renderQuestions();
         // editing-mode UI
@@ -3441,6 +3479,7 @@ window.WHAAdminRecheckBridge = {
 
   function exitEditMode() {
     editingPaperId = null;
+    if (window.WHABossEdit) WHABossEdit.lock(false);
     qs('#ba-edit-banner').hidden = true;
     qs('#ba-save-draft').textContent = 'Save as draft';
     qs('#ba-save-activate').textContent = 'Save & activate';
@@ -3554,6 +3593,11 @@ window.WHAAdminRecheckBridge = {
       if (c === 8) o.selected = true;
       csel.appendChild(o);
     }
+    if (window.WHABossEdit) WHABossEdit.init({
+      toast: toast,
+      count: function () { return qbuild.length; },
+      load: function (list) { qseq = 0; qbuild = list.map(paperQToBuilder); renderQuestions(); }
+    });
     qs('#ba-add-mcq').addEventListener('click', function () { qbuild.push(newQ('mcq')); renderQuestions(); });
     qs('#ba-add-short').addEventListener('click', function () { qbuild.push(newQ('short')); renderQuestions(); });
     qs('#ba-add-long').addEventListener('click', function () { qbuild.push(newQ('long')); renderQuestions(); });

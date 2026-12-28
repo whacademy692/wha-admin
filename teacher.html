@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon-192.png">
-<link rel="stylesheet" href="assets/vendor/katex/katex.min.css"><script src="assets/vendor/katex/katex.min.js"></script><script src="assets/js/katex-render.js"></script><link rel="stylesheet" href="assets/vendor/mathlive/mathlive-static.css"><script src="assets/vendor/mathlive/mathlive.min.js"></script>
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css"><script src="assets/vendor/katex/katex.min.js"></script><script src="assets/js/katex-render.js"></script><script src="assets/js/boss-edit.js?v=20261228"></script><link rel="stylesheet" href="assets/vendor/mathlive/mathlive-static.css"><script src="assets/vendor/mathlive/mathlive.min.js"></script>
 <style>
 
 /* ---------------------------------------------------------------------------
@@ -909,6 +909,7 @@ select.input { appearance: auto; background: var(--surface); }
       ? qbuild.map(questionCard).join('')
       : '<div class="empty"><p>No questions yet. Use the buttons below to add MCQ, short, long or steps questions.</p></div>';
     if (window.MathText) MathText.render(host);
+    if (window.WHABossEdit) WHABossEdit.afterRender(qbuild, host);
     updateTotal();
   }
 
@@ -1051,7 +1052,7 @@ select.input { appearance: auto; background: var(--surface); }
         } else {
           out.maxLines = Number(q.maxLines) || DEFAULT_LINES[q.type];
         }
-        return out;
+        return window.WHABossEdit ? WHABossEdit.toPayload(q, out) : out;
       })
     };
   }
@@ -1164,6 +1165,7 @@ select.input { appearance: auto; background: var(--surface); }
         qs('#ba-desc').value = p.description || '';
         if (qs('#ba-instructions')) qs('#ba-instructions').value = p.instructions || '';
         qseq = 0;
+        if (window.WHABossEdit) WHABossEdit.lock(p.boardExam, p.totalMarks);
         qbuild = (p.questions || []).map(paperQToBuilder);
         renderQuestions();
         // editing-mode UI
@@ -1196,11 +1198,12 @@ select.input { appearance: auto; background: var(--surface); }
     } else {
       b.maxLines = Number(q.maxLines) || DEFAULT_LINES[q.type];
     }
-    return b;
+    return window.WHABossEdit ? WHABossEdit.fromStored(q, b) : b;
   }
 
   function exitEditMode() {
     editingPaperId = null;
+    if (window.WHABossEdit) WHABossEdit.lock(false);
     qs('#ba-edit-banner').hidden = true;
     qs('#ba-save-draft').textContent = 'Save as draft';
     qs('#ba-save-activate').textContent = 'Save & activate';
@@ -1219,12 +1222,15 @@ select.input { appearance: auto; background: var(--surface); }
       authed('teacher/updatePaper', { paperId: pid, paper: paper })
         .then(function (res) {
           if (activate && qs('#ba-save-activate').textContent.indexOf('activate') !== -1) {
-            return authed('teacher/activatePaper', { paperId: pid }).then(function () { return res; });
+            return authed('teacher/activatePaper', { paperId: pid }).then(function () { return res; }, function (x) {
+              return { saved: true, notActivated: (x && x.message) || 'please try again.' };
+            });
           }
           return res;
         })
         .then(function (res) {
-          toast('Changes saved.' + (res && res.submissionsAffected ? ' Note: ' + res.submissionsAffected + ' student(s) already submitted this paper.' : ''), 'ok');
+          if (res && res.notActivated) toast('Saved, but not activated: ' + res.notActivated, 'bad');
+          else toast('Changes saved.' + (res && res.submissionsAffected ? ' Note: ' + res.submissionsAffected + ' student(s) already submitted this paper.' : ''), 'ok');
           resetBuilder();
           loadPapers();
         })
@@ -1236,12 +1242,15 @@ select.input { appearance: auto; background: var(--surface); }
     authed('teacher/createPaper', { paper: paper })
       .then(function (res) {
         if (activate && res && res.paperId) {
-          return authed('teacher/activatePaper', { paperId: res.paperId }).then(function () { return res; });
+          return authed('teacher/activatePaper', { paperId: res.paperId }).then(function () { return res; }, function (x) {
+              return { saved: true, notActivated: (x && x.message) || 'please try again.' };
+            });
         }
         return res;
       })
-      .then(function () {
-        toast(activate ? 'Paper created and activated.' : 'Paper saved as a draft.', 'ok');
+      .then(function (res) {
+        if (res && res.notActivated) toast('Saved as draft, not activated: ' + res.notActivated, 'bad');
+        else toast(activate ? 'Paper created and activated.' : 'Paper saved as a draft.', 'ok');
         resetBuilder();
         loadPapers();
       })
@@ -1267,6 +1276,11 @@ select.input { appearance: auto; background: var(--surface); }
       if (c === 8) o.selected = true;
       csel.appendChild(o);
     }
+    if (window.WHABossEdit) WHABossEdit.init({
+      toast: toast,
+      count: function () { return qbuild.length; },
+      load: function (list) { qseq = 0; qbuild = list.map(paperQToBuilder); renderQuestions(); }
+    });
     qs('#ba-add-mcq').addEventListener('click', function () { qbuild.push(newQ('mcq')); renderQuestions(); });
     qs('#ba-add-short').addEventListener('click', function () { qbuild.push(newQ('short')); renderQuestions(); });
     qs('#ba-add-long').addEventListener('click', function () { qbuild.push(newQ('long')); renderQuestions(); });
