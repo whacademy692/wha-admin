@@ -5,7 +5,7 @@
   var admin = !!window.WHAAdminRecheckBridge;
   var B = window.WHAAdminRecheckBridge || window.WHATeacherRecheckBridge;
   if (!B) return;
-  var who = admin ? 'admin' : 'teacher', host = null, weeks = {}, editing = '', dirty = false;
+  var who = admin ? 'admin' : 'teacher', host = null, weeks = {}, editing = '', dirty = false, current = [], batch = null;
   function e(v) { return B.esc(v == null ? '' : String(v)); }
   function call(op, params) { return B.authed(who + '/weekTests/' + op, params || {}); }
   function q(sel) { return host.querySelector(sel); }
@@ -16,7 +16,14 @@
 
   /* ---- CSV import: the file is read here as text only; it is never uploaded or run. It fills the form,
      the teacher checks it, and Save sends the same fields as typing (the server checks them again). ---- */
-  var CSV_MAX = 200 * 1024;
+  /* CSV RULES: the parser and the AI prompt both read this object. If you change a rule here or in
+     parseCsv, check aiPrompt() in the same edit so the prompt teachers copy never goes out of date. */
+  var RULES = {
+    maxBytes: 1024 * 1024, maxPapers: 40,
+    counts: { mcq: 16, short: 4, long: 1 },
+    minSteps: { short: 2, long: 4 }, maxLines: 14,
+    length: { title: 160, question: 1200, option: 400, step: 600 }
+  };
   var BLOCKED = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]|<\/?(script|iframe|frame|img|image|svg|math|object|embed|link|style|meta|base|form|input|button|textarea|video|audio|source)(?=[\s\/>]|$)|<a\s+[a-z-]+\s*=|<\/a>|<[a-z][^<>]*[\s\/]on[a-z]+\s*=|<!--|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|\\(href|url|includegraphics|html[A-Za-z]*|def|gdef|edef|xdef|let|newcommand|renewcommand|providecommand|csname)(?![A-Za-z])|\[\[\s*(argand|plot)/i;
   function csvRows(text) {
     text = text.replace(/^\uFEFF/, '');
@@ -37,37 +44,71 @@
     row.push(cell); rows.push(row);
     return rows;
   }
-  // Rows: type, text, a, b, c, d, correct. type = mcq | short | long | step | wrong.
+  // Rows: type, text, a, b, c, d, correct. type = paper | mcq | short | long | step | wrong.
+  // A paper row (title, a = chapter, b = week) starts a new paper.
   function parseCsv(text) {
     var rows = csvRows(text);
     if (String(rows[0][0]).trim().toLowerCase() !== 'type') throw new Error('The first row must be: type,text,a,b,c,d,correct');
-    var mcqs = [], shorts = [], longs = [], current = null;
+    var papers = [], paper = null, current = null;
     rows.slice(1).forEach(function (r, i) {
       var line = i + 2, v = r.map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); });
       if (!v.join('')) return;
       var type = v[0].toLowerCase(), value = v[1] || '';
       function stop(why) { throw new Error('Row ' + line + ': ' + why); }
-      if (v.some(function (x) { return BLOCKED.test(x); })) stop('has HTML, a link or a command that is not allowed. For less-than in maths write \\lt.');
-      if (v.some(function (x) { return x.length > 1200; })) stop('a cell is too long.');
+      function limit(x, n) { if (x.length > n) stop('a cell is longer than ' + n + ' characters.'); }
+      if (v.some(function (x) { return BLOCKED.test(x); })) stop('has HTML, a link or a command that is not allowed.');
+      v.forEach(function (x) {
+        if (/\$\$|\\\(|\\\[/.test(x)) stop('use single $...$ for maths, not $$, \\( or \\[.');
+        if ((x.replace(/\\\$/g, '').split('$').length - 1) % 2) stop('a $ sign is not closed.');
+      });
+      if (type === 'paper') {
+        limit(value, RULES.length.title);
+        if (!/^\d+$/.test(v[2] || '') || !/^\d+$/.test(v[3] || '')) stop('a paper row needs the chapter number in column a and the week number in column b.');
+        if (papers.length >= RULES.maxPapers) stop('a file takes at most ' + RULES.maxPapers + ' papers.');
+        paper = { title: value, chapter: Number(v[2]), week: Number(v[3]), mcqs: [], shorts: [], longs: [] };
+        papers.push(paper); current = null; return;
+      }
       if (!value) stop('the text is empty.');
+      if (!paper) { paper = { title: '', chapter: 0, week: 0, mcqs: [], shorts: [], longs: [] }; papers.push(paper); }
       if (type === 'mcq') {
         var right = 'ABCD'.indexOf((v[6] || '').toUpperCase());
         if ((v[6] || '').length !== 1 || right < 0) stop('the correct column must be A, B, C or D.');
         var options = [v[2], v[3], v[4], v[5]];
         if (!options.every(Boolean)) stop('an MCQ needs four options.');
-        mcqs.push({ text: value, options: options, correctIndex: right }); current = null;
+        limit(value, RULES.length.question); options.forEach(function (o) { limit(o, RULES.length.option); });
+        if (paper.mcqs.length >= RULES.counts.mcq) stop('this paper has more than ' + RULES.counts.mcq + ' MCQs.');
+        paper.mcqs.push({ text: value, options: options, correctIndex: right }); current = null;
       } else if (type === 'short' || type === 'long') {
+        limit(value, RULES.length.question);
+        var list = type === 'short' ? paper.shorts : paper.longs;
+        if (list.length >= RULES.counts[type]) stop('this paper has more than ' + RULES.counts[type] + ' ' + type + ' question(s).');
         current = { text: value, correct: [], wrong: [] };
-        (type === 'short' ? shorts : longs).push(current);
+        list.push(current);
       } else if (type === 'step' || type === 'wrong') {
         if (!current) stop('a step must come after its short or long question.');
-        current[type === 'step' ? 'correct' : 'wrong'].push(value);
-        if (current.correct.length > 14 || current.wrong.length > 14) stop('too many steps for one question.');
-      } else stop('type must be mcq, short, long, step or wrong.');
+        limit(value, RULES.length.step);
+        var target = current[type === 'step' ? 'correct' : 'wrong'];
+        if (target.length >= RULES.maxLines) stop('a question takes at most ' + RULES.maxLines + ' ' + type + ' rows.');
+        target.push(value);
+      } else stop('type must be paper, mcq, short, long, step or wrong.');
     });
-    if (mcqs.length > 16 || shorts.length > 4 || longs.length > 1) throw new Error('A week test takes at most 16 MCQs, 4 short and 1 long question. The file has ' + mcqs.length + ', ' + shorts.length + ' and ' + longs.length + '.');
-    if (!mcqs.length && !shorts.length && !longs.length) throw new Error('No questions were found in the file.');
-    return { mcqs: mcqs, shorts: shorts, longs: longs };
+    if (!papers.some(function (p) { return p.mcqs.length || p.shorts.length || p.longs.length; })) throw new Error('No questions were found in the file.');
+    return papers;
+  }
+  // What a paper still needs before it can be published (a draft can be saved without it).
+  function gaps(p) {
+    var out = [];
+    if (p.mcqs.length !== RULES.counts.mcq) out.push(p.mcqs.length + '/' + RULES.counts.mcq + ' MCQs');
+    [['short', p.shorts], ['long', p.longs]].forEach(function (pair) {
+      var kind = pair[0];
+      if (pair[1].length !== RULES.counts[kind]) out.push(pair[1].length + '/' + RULES.counts[kind] + ' ' + kind);
+      pair[1].forEach(function (x, i) {
+        var every = x.correct.concat(x.wrong);
+        if (x.correct.length < RULES.minSteps[kind] || !x.wrong.length) out.push(kind + ' ' + (i + 1) + ' needs more steps');
+        else if (every.some(function (t, n) { return every.indexOf(t) !== n; })) out.push(kind + ' ' + (i + 1) + ' repeats a step');
+      });
+    });
+    return out;
   }
   function asQuestions(p) {
     var out = p.mcqs.map(function (m, i) { return { qId: 'a' + (i + 1), text: m.text, options: m.options, correctIndex: m.correctIndex }; });
@@ -78,43 +119,168 @@
     });
     return out;
   }
-  function importFile(file) {
+  function readCsv(file, done) {
     if (!file) return;
     if (!/\.csv$/i.test(file.name)) return B.toast('Choose a .csv file. In Excel use Save As: CSV UTF-8.', 'error');
-    if (file.size > CSV_MAX) return B.toast('The file is too big for a week test (limit 200 KB).', 'error');
-    var keep = { paperId: editing, chapter: q('[data-wt="chapter"]').value, week: q('[data-wt="week"]').value, title: q('[data-wt="title"]').value };
+    if (file.size > RULES.maxBytes) return B.toast('The file is too big (limit 1 MB).', 'error');
     var reader = new FileReader();
     reader.onload = function () {
-      var parsed;
+      var papers;
       try {
         var text;
         try { text = new TextDecoder('utf-8', { fatal: true }).decode(reader.result); }
         catch (x) { throw new Error('The file is not UTF-8 text. In Excel use Save As: CSV UTF-8.'); }
-        parsed = parseCsv(text);
+        papers = parseCsv(text);
       } catch (x) { return B.toast(x.message, 'error'); }
-      keep.questionsJson = asQuestions(parsed);
-      form(keep, 0);
-      dirty = true;
-      B.toast('Imported ' + parsed.mcqs.length + ' MCQs, ' + parsed.shorts.length + ' short and ' + parsed.longs.length + ' long. Check them, then save.', 'success');
+      done(papers);
     };
     reader.readAsArrayBuffer(file);
   }
+  function fits(p) { return !!weeks[p.chapter] && p.week >= 1 && p.week <= weeks[p.chapter]; }
+  // Import inside the form: exactly one paper, shown for checking before it is saved.
+  function importOne(file) {
+    var keep = { paperId: editing, chapter: q('[data-wt="chapter"]').value, week: q('[data-wt="week"]').value, title: q('[data-wt="title"]').value };
+    readCsv(file, function (papers) {
+      if (papers.length > 1) return B.toast('This file has ' + papers.length + ' papers. Import it from the week tests list.', 'error');
+      var p = papers[0];
+      if (p.chapter) {
+        if (!fits(p)) return B.toast('The file names Chapter ' + p.chapter + ' Week ' + p.week + ', which does not exist.', 'error');
+        keep.chapter = p.chapter; keep.week = p.week; keep.title = p.title || keep.title;
+      }
+      keep.questionsJson = asQuestions(p);
+      form(keep, 0);
+      dirty = true;
+      B.toast('Imported ' + p.mcqs.length + ' MCQs, ' + p.shorts.length + ' short and ' + p.longs.length + ' long. Check them, then save.', 'success');
+    });
+  }
+  // Import on the list: many papers, all checked first, then saved as drafts only.
+  function importMany(file) {
+    readCsv(file, function (papers) {
+      var seen = {};
+      for (var i = 0; i < papers.length; i++) {
+        var p = papers[i], key = p.chapter + '-' + p.week;
+        if (!p.chapter) return B.toast('Start every paper with a paper row (title, chapter, week).', 'error');
+        if (!fits(p)) return B.toast('Paper ' + (i + 1) + ': Chapter ' + p.chapter + ' Week ' + p.week + ' does not exist.', 'error');
+        if (seen[key]) return B.toast('Chapter ' + p.chapter + ' Week ' + p.week + ' is in the file twice.', 'error');
+        seen[key] = true;
+      }
+      batch = papers; dirty = true;
+      q('[data-wt-body]').innerHTML = '<p><button type="button" class="btn btn--quiet btn--sm" data-wt-back>← All week tests</button></p>' +
+        '<h3>' + papers.length + ' paper(s) in the file</h3><p class="muted">Nothing is saved yet. They are saved as drafts; open each one, check the answers, then publish.</p>' +
+        papers.map(function (p, i) {
+          var missing = gaps(p), exists = current.some(function (x) { return Number(x.chapter) === p.chapter && Number(x.week) === p.week && x.status !== 'Archived'; });
+          return '<article class="panel" style="margin-bottom:.6rem"><strong>' + e(p.title || 'Chapter ' + p.chapter + ' · Week ' + p.week + ' test') + '</strong>' +
+            '<div class="muted">Chapter ' + p.chapter + ' · Week ' + p.week + ' · ' + (missing.length ? 'Incomplete: ' + e(missing.join(', ')) : 'Complete') + '</div>' +
+            (exists ? '<div><strong>A test for this week already exists. This adds another one.</strong></div>' : '') +
+            '<div class="muted" data-wt-status="' + i + '"></div></article>';
+        }).join('') +
+        '<p><button type="button" class="btn" data-wt-bulksave>Save all as drafts</button></p>';
+    });
+  }
+  function saveBatch(button) {
+    var papers = batch, saved = 0, failed = 0, body = q('[data-wt-body]');
+    if (!papers) return;
+    batch = null; button.disabled = true;
+    var back = q('[data-wt-back]'); back.disabled = true;
+    papers.reduce(function (chain, p, i) {
+      return chain.then(function () {
+        var status = body.querySelector('[data-wt-status="' + i + '"]');
+        if (!status) return;
+        status.textContent = 'Saving…';
+        return call('save', { paper: { paperId: '', publish: false, chapter: p.chapter, week: p.week, title: p.title, mcqs: p.mcqs, shorts: p.shorts, longs: p.longs } })
+          .then(function () { saved++; status.textContent = 'Saved as draft.'; })
+          .catch(function (x) { failed++; status.textContent = 'Not saved: ' + ((x && x.message) || 'please try again.'); });
+      });
+    }, Promise.resolve()).then(function () {
+      dirty = false; back.disabled = false; button.remove();
+      B.toast(saved + ' draft(s) saved' + (failed ? ', ' + failed + ' not saved' : '') + '.', failed ? 'error' : 'success');
+    });
+  }
+  function aiPrompt() {
+    var c = RULES.counts, m = RULES.minSteps, len = RULES.length;
+    var perChapter = Object.keys(weeks).map(function (k) { return 'Chapter ' + k + ': ' + weeks[k]; }).join(', ');
+    return [
+      'Make week test papers for FBISE Class 11 Mathematics as one CSV file, using only the content I give you at the end.',
+      'Reply with the CSV inside one code block and nothing else.',
+      '',
+      'FORMAT',
+      '- First row exactly: type,text,a,b,c,d,correct',
+      '- Comma separated, UTF-8. Put a cell in double quotes when it has a comma or a quote; write a quote inside it twice.',
+      '- type is one of: paper, mcq, short, long, step, wrong.',
+      '- paper row: starts a paper. text = title, a = chapter number, b = week number.',
+      '- mcq row: text = question, a b c d = four different options, correct = A, B, C or D.',
+      '- short or long row: text = the question only. Its solution follows in step rows (correct steps, in order) and wrong rows (look-alike mistakes the student must delete).',
+      '',
+      'EACH PAPER (30 marks, 40 minutes)',
+      '- ' + c.mcq + ' mcq rows (1 mark each). Spread the correct letter over A, B, C and D.',
+      '- ' + c.short + ' short questions (2 marks each): at least ' + m.short + ' step rows and at least 1 wrong row each.',
+      '- ' + c.long + ' long question (6 marks): at least ' + m.long + ' step rows and at least 1 wrong row.',
+      '- At most ' + RULES.maxLines + ' step rows and ' + RULES.maxLines + ' wrong rows per question, and no step written twice.',
+      '- Each step must follow from the one before, so that only ONE order of the steps is correct.',
+      '',
+      'LIMITS',
+      '- At most ' + RULES.maxPapers + ' papers and 1 MB per file. One paper per chapter and week.',
+      '- Weeks in each chapter: ' + perChapter + '.',
+      '- Longest cell: title ' + len.title + ', question ' + len.question + ', option ' + len.option + ', step ' + len.step + ' characters.',
+      '',
+      'MATHS',
+      '- Write all maths between single dollar signs, for example $x^{2}+1$. Never use $$, \\( or \\[.',
+      '- Use \\dfrac for large fractions.',
+      '- Plain text and maths only: no HTML, links, images, figures, [[...]] tags, \\href, \\url, \\def or \\newcommand.',
+      '',
+      'EXAMPLE ROWS',
+      'type,text,a,b,c,d,correct',
+      'paper,Chapter 1 Week 1 test,1,1',
+      'mcq,"$i^{2}$ is equal to",$1$,$-1$,$i$,$-i$,B',
+      'short,"Find $|3+4i|$."',
+      'step,"$|3+4i|=\\sqrt{3^{2}+4^{2}}$"',
+      'step,"$=\\sqrt{25}=5$"',
+      'wrong,"$=3+4=7$"',
+      '',
+      'Before replying, solve every question again and check each correct letter and step.',
+      '',
+      'CONTENT (chapter, week and topics):',
+      ''
+    ].join('\n');
+  }
+  function copyPrompt() {
+    var box = q('[data-wt-prompt]');
+    function done() { B.toast('Prompt copied. Paste it into your AI tool and add your content.', 'success'); }
+    function manual() {
+      box.focus(); box.select();
+      try { if (document.execCommand('copy')) return done(); } catch (x) { /* fall through */ }
+      B.toast('Select the text in the box and copy it.', 'error');
+    }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(box.value).then(done, manual);
+    else manual();
+  }
   function template() {
-    var csv = 'type,text,a,b,c,d,correct\r\n' +
-      'mcq,"$i^{2}$ is equal to",$1$,$-1$,$i$,$-i$,B\r\n' +
-      'short,"Find $|3+4i|$."\r\nstep,"$|3+4i|=\\sqrt{3^{2}+4^{2}}$"\r\nstep,"$=\\sqrt{25}=5$"\r\nwrong,"$=3+4=7$"\r\n' +
-      'long,"Write $\\frac{1}{1+i}$ in the form $a+ib$."\r\nstep,"$\\frac{1}{1+i}\\cdot\\frac{1-i}{1-i}$"\r\nstep,"$=\\frac{1-i}{1-i^{2}}$"\r\nstep,"$=\\frac{1-i}{2}$"\r\nstep,"$=\\frac{1}{2}-\\frac{1}{2}i$"\r\nwrong,"$=\\frac{1-i}{0}$"\r\n';
+    var text = aiPrompt(), rows = text.slice(text.indexOf('EXAMPLE ROWS\n') + 13, text.indexOf('\n\nBefore replying'));
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.replace(/\n/g, '\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
     a.download = 'week-test-template.csv';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
+  // Maths preview under each box, drawn by the same renderer the student screen uses (it escapes the text).
+  function preview(field) {
+    var box = field.wtPreview;
+    if (!box) {
+      box = field.wtPreview = document.createElement('div');
+      box.style.cssText = 'flex-basis:100%;overflow-wrap:anywhere;overflow-x:auto;padding:.15rem .25rem';
+      field.insertAdjacentElement('afterend', box);
+      if (field.hasAttribute('data-o')) field.parentNode.style.flexWrap = 'wrap';
+    }
+    var lines = field.value.split('\n').filter(function (x) { return x.trim(); });
+    box.innerHTML = window.MathText && /[$\\^_]/.test(field.value) ? lines.map(function (x) { return '<div>' + window.MathText.toHtml(x) + '</div>'; }).join('') : '';
+  }
+
   function list() {
-    editing = ''; dirty = false;
+    editing = ''; dirty = false; batch = null;
     q('[data-wt-body]').innerHTML = '<p class="muted">Loading…</p>';
     call('list').then(function (d) {
       weeks = d.weeks || {};
+      current = d.papers || [];
       var rows = (d.papers || []).map(function (p) {
         return '<article class="panel" style="margin-bottom:.6rem;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:space-between;align-items:center">' +
           '<div style="min-width:0"><strong>' + e(p.title) + '</strong><div class="muted">Chapter ' + e(p.chapter) + ' · Week ' + e(p.week) + ' · ' + e(p.status) + '</div></div><div>' +
@@ -122,7 +288,13 @@
             '<button type="button" class="btn btn--quiet btn--sm" data-wt-archive="' + e(p.paperId) + '">Archive</button>' : '') +
           '</div></article>';
       }).join('');
-      q('[data-wt-body]').innerHTML = '<p><button type="button" class="btn btn--sm" data-wt-new>New week test</button></p>' + (rows || '<p class="muted">No week tests yet.</p>');
+      q('[data-wt-body]').innerHTML = '<details class="panel" style="margin-bottom:.6rem"><summary><strong>Make a CSV with an AI tool</strong></summary>' +
+        '<p class="muted">Copy this prompt into your AI tool, add your chapter content at the end, and save the reply as a .csv file.</p>' +
+        '<textarea class="input" style="width:100%" rows="10" readonly data-wt-prompt>' + e(aiPrompt()) + '</textarea>' +
+        '<p><button type="button" class="btn btn--sm" data-wt-copy>Copy prompt</button> <button type="button" class="btn btn--quiet btn--sm" data-wt-template>Download template</button></p></details>' +
+        '<div class="panel" style="margin-bottom:.6rem"><strong>Import papers from CSV</strong><p class="muted">One file can hold many papers. You see them first; they are saved as drafts.</p>' +
+        '<input type="file" accept=".csv,text/csv" data-wt-bulk style="max-width:100%"></div>' +
+        '<p><button type="button" class="btn btn--sm" data-wt-new>New week test</button></p>' + (rows || '<p class="muted">No week tests yet.</p>');
     }).catch(function (x) { q('[data-wt-body]').innerHTML = ''; B.fail(x, 'Could not load week tests.'); });
   }
 
@@ -170,10 +342,11 @@
     fill();
     if (paper) week.value = String(paper.week);
     chapter.addEventListener('change', fill);
+    all('[data-t],[data-o],[data-good],[data-bad]').forEach(preview);
     var picker = q('[data-wt-file]');
     if (picker) picker.addEventListener('change', function () {
       var file = picker.files[0];
-      if (!dirty || window.confirm('Replace the questions in the form with the file?')) importFile(file);
+      if (!dirty || window.confirm('Replace the questions in the form with the file?')) importOne(file);
       picker.value = '';
     });
   }
@@ -196,6 +369,8 @@
     if (!t) return;
     if (t.hasAttribute('data-wt-new')) return form(null, 0);
     if (t.hasAttribute('data-wt-template')) return template();
+    if (t.hasAttribute('data-wt-copy')) return copyPrompt();
+    if (t.hasAttribute('data-wt-bulksave')) return saveBatch(t);
     if (t.hasAttribute('data-wt-back')) { if (!dirty || window.confirm('Leave without saving?')) list(); return; }
     if (t.hasAttribute('data-wt-open')) {
       return call('get', { paperId: t.getAttribute('data-wt-open') }).then(function (d) { form(d.paper, d.attempts); }).catch(function (x) { B.fail(x, 'Could not open the test.'); });
@@ -219,7 +394,16 @@
     host.hidden = true;
     host.innerHTML = '<header class="head"><div><h1 class="head__title">Week tests</h1><p class="head__sub">Class 11 Mathematics. 30 marks, 40 minutes, auto-checked.</p></div></header><div data-wt-body></div>';
     host.addEventListener('click', click);
-    host.addEventListener('input', function (ev) { if (ev.target.type !== 'file') dirty = true; });
+    host.addEventListener('input', function (ev) {
+      if (ev.target.type !== 'file') dirty = true;
+      if (ev.target.matches('[data-t],[data-o],[data-good],[data-bad]')) preview(ev.target);
+    });
+    host.addEventListener('change', function (ev) {
+      if (!ev.target.matches('[data-wt-bulk]')) return;
+      var file = ev.target.files[0];
+      ev.target.value = '';
+      importMany(file);
+    });
     return host;
   }
 
