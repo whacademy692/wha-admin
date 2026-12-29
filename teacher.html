@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon-192.png">
-<link rel="stylesheet" href="assets/vendor/katex/katex.min.css"><script src="assets/vendor/katex/katex.min.js"></script><script src="assets/js/katex-render.js"></script><script src="assets/js/boss-edit.js?v=20261228"></script><link rel="stylesheet" href="assets/vendor/mathlive/mathlive-static.css"><script src="assets/vendor/mathlive/mathlive.min.js"></script>
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css"><script src="assets/vendor/katex/katex.min.js"></script><script src="assets/js/katex-render.js"></script><script src="assets/js/boss-edit.js?v=20261228"></script><script src="assets/js/paper-cards.js?v=20261229"></script><link rel="stylesheet" href="assets/vendor/mathlive/mathlive-static.css"><script src="assets/vendor/mathlive/mathlive.min.js"></script>
 <style>
 
 /* ---------------------------------------------------------------------------
@@ -1119,15 +1119,19 @@ select.input { appearance: auto; background: var(--surface); }
       .catch(function (e) { host.innerHTML = ''; fail(e, 'Could not load papers.'); });
   }
 
+  var paperList = [], paperPath = [];  // class, subject, chapter, level cards, then papers
   function renderPapers(list) {
+    paperList = list;
     var host = qs('#ba-papers-list');
     if (!list.length) { host.innerHTML = '<div class="empty"><p>No papers yet. Build one above.</p></div>'; return; }
+    var C = window.PaperCards, view = C.walk(list, paperPath, true);
+    if (view.cards) { host.innerHTML = C.crumbs(view.names) + C.grid(view.cards); return; }
     var order = { Active: 0, Draft: 1, Past: 2 };
-    list.sort(function (a, b) {
+    var rows = view.list.slice().sort(function (a, b) {
       return (order[a.status] == null ? 9 : order[a.status]) - (order[b.status] == null ? 9 : order[b.status])
         || String(a.level).localeCompare(String(b.level));
     });
-    host.innerHTML = list.map(function (p) {
+    host.innerHTML = C.crumbs(view.names) + rows.map(function (p) {
       var pill = '<span class="pp-pill pp-pill--' + String(p.status).toLowerCase() + '">' + esc(p.status) + '</span>';
       var act = (p.status === 'Active')
         ? '<span class="muted" style="font-size:.8125rem;">Live now</span>'
@@ -1147,6 +1151,8 @@ select.input { appearance: auto; background: var(--surface); }
     if (!t) return;
     var act = t.getAttribute('data-act');
     if (act === 'edit-paper') return loadPaperForEdit(t.getAttribute('data-paper'));
+    if (act === 'pc-card') { paperPath.push(t.getAttribute('data-key')); return renderPapers(paperList); }
+    if (act === 'pc-up') { paperPath.length = Number(t.getAttribute('data-depth')); return renderPapers(paperList); }
     if (act === 'activate-paper') {
       busy(t, true);
       authed('teacher/activatePaper', { paperId: t.getAttribute('data-paper') })
@@ -1711,7 +1717,7 @@ window.WHATeacherRecheckBridge = {
 </script>
 <script src="assets/js/teacher-rechecking.js"></script>
 <script src="assets/js/paper-requests.js"></script>
-<script src="assets/js/week-tests.js"></script>
+<script src="assets/js/week-tests.js?v=20261229"></script>
 <script src="assets/js/board-tab.js?v=20261227"></script>
 <script src="assets/js/staff-shell.js"></script>
 <script src="assets/js/staff-contrast.js"></script>

@@ -6,7 +6,7 @@
   var B = window.WHAAdminRecheckBridge || window.WHATeacherRecheckBridge;
   if (!B) return;
   var who = admin ? 'admin' : 'teacher', host = null, weeks = {}, editing = '', dirty = false, current = [], batch = null;
-  var classes = {}, cls = '', all_ = []; // classes this person may manage, the chosen one, every paper from the server
+  var classes = {}, cls = '', path = [], all_ = []; // classes this person may manage, the chosen one, every paper from the server
   function e(v) { return B.esc(v == null ? '' : String(v)); }
   function call(op, params) { return B.authed(who + '/weekTests/' + op, params || {}); }
   function q(sel) { return host.querySelector(sel); }
@@ -281,33 +281,69 @@
     q('[data-wt-body]').innerHTML = '<p class="muted">Loading…</p>';
     call('list').then(function (d) {
       classes = d.classes || { '11': d.weeks || {} }; // a server before v12.48 sends weeks only
-      if (!classes[cls]) cls = Object.keys(classes)[0];
-      weeks = classes[cls] || {};
       all_ = d.papers || [];
-      current = all_.filter(function (p) { return String(p.classLevel || 11) === cls; });
-      heading();
-      var drafts = current.filter(function (p) { return p.status === 'Draft'; }).length;
-      var rows = current.map(function (p) {
+      draw();
+    }).catch(function (x) { q('[data-wt-body]').innerHTML = ''; B.fail(x, 'Could not load week tests.'); });
+  }
+  // Cards: class, subject, chapter; then that chapter's weekly tests.
+  function draw() {
+    var C = window.PaperCards;
+    function live(g) { return g.filter(function (p) { return p.status === 'Active'; }).length; }
+    function sum(g) { return g.length + ' test(s) · ' + live(g) + ' active'; }
+    function ofClass(c) { return all_.filter(function (p) { return String(p.classLevel || 11) === c; }); }
+    if (path[0] && !classes[path[0]]) path.length = 0;
+    if (path[0]) cls = path[0];
+    if (!classes[cls]) cls = Object.keys(classes)[0];
+    weeks = classes[cls] || {};
+    current = ofClass(cls);
+    heading();
+    if (!path.length) {
+      q('[data-wt-body]').innerHTML = C.grid(Object.keys(classes).map(function (c) {
+        return { key: c, title: 'Class ' + c, sub: sum(ofClass(c)) };
+      }));
+      return;
+    }
+    var chap = path.length === 3 ? Number(path[2]) : 0;
+    var body = C.crumbs(['Class ' + cls, 'Mathematics', 'Chapter ' + path[2]].slice(0, path.length));
+    if (path.length === 1) body += C.grid([{ key: 'Mathematics', title: 'Mathematics', sub: sum(current) }]);
+    if (path.length === 2) {
+      // Every chapter gets a card, also one with no test yet, so missing weeks are easy to see.
+      body += C.grid(Object.keys(weeks).map(function (c) {
+        var mine = current.filter(function (p) { return Number(p.chapter) === Number(c) && p.status !== 'Archived'; });
+        var made = {}; mine.forEach(function (p) { made[p.week] = 1; });
+        return { key: c, title: 'Chapter ' + c, sub: weeks[c] + ' week(s) · ' + Object.keys(made).length + ' made · ' + live(mine) + ' active' };
+      }));
+    }
+    var shown = chap ? current.filter(function (p) { return Number(p.chapter) === chap; }) : current;
+    var drafts = shown.filter(function (p) { return p.status === 'Draft'; });
+    if (chap) {
+      var missing = [];
+      for (var w = 1; w <= (weeks[chap] || 0); w++) {
+        if (!shown.some(function (p) { return Number(p.week) === w && p.status !== 'Archived'; })) missing.push('Week ' + w);
+      }
+      if (missing.length) body += '<p><strong>No test yet: ' + e(missing.join(', ')) + '.</strong></p>';
+      if (drafts.length) body += '<p><button type="button" class="btn btn--quiet btn--sm" data-wt-pickall>Select all drafts</button> ' +
+        '<button type="button" class="btn btn--sm" data-wt-publishsel>Publish selected</button> <span class="muted" data-wt-progress></span></p>';
+      body += shown.slice().sort(function (a, b) { return a.week - b.week; }).map(function (p) {
         return '<article class="panel" style="margin-bottom:.6rem;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:space-between;align-items:center">' +
           '<label style="display:flex;gap:.6rem;align-items:center;min-width:0">' +
           (p.status === 'Draft' ? '<input type="checkbox" data-wt-pick value="' + e(p.paperId) + '">' : '') +
-          '<span style="min-width:0"><strong>' + e(p.title) + '</strong><span class="muted" style="display:block">Chapter ' + e(p.chapter) + ' · Week ' + e(p.week) + ' · ' + e(p.status) + '</span></span></label><div>' +
+          '<span style="min-width:0"><strong>' + e(p.title) + '</strong><span class="muted" style="display:block">Week ' + e(p.week) +
+          (Number(p.week) > (weeks[chap] || 0) ? ' (this chapter no longer has this week)' : '') + ' · ' + e(p.status) + '</span></span></label><div>' +
           (p.status !== 'Archived' ? '<button type="button" class="btn btn--quiet btn--sm" data-wt-open="' + e(p.paperId) + '">Open</button> ' +
             '<button type="button" class="btn btn--quiet btn--sm" data-wt-archive="' + e(p.paperId) + '">Archive</button>' : '') +
           '</div></article>';
       }).join('');
-      var pickClass = Object.keys(classes).length > 1 ? field('Class', '<select class="input" data-wt-class>' + Object.keys(classes).map(function (c) {
-        return '<option value="' + c + '"' + (c === cls ? ' selected' : '') + '>Class ' + c + '</option>'; }).join('') + '</select>') : '';
-      var bulk = drafts ? '<p><button type="button" class="btn btn--quiet btn--sm" data-wt-pickall>Select all drafts</button> ' +
-        '<button type="button" class="btn btn--sm" data-wt-publishsel>Publish selected</button> <span class="muted" data-wt-progress></span></p>' : '';
-      q('[data-wt-body]').innerHTML = pickClass + '<details class="panel" style="margin-bottom:.6rem"><summary><strong>Make a CSV with an AI tool</strong></summary>' +
+    } else if (drafts.length && path.length > 1) {
+      body += '<p><button type="button" class="btn btn--quiet btn--sm" data-wt-publishall>Publish all drafts of Class ' + e(cls) + ' (' + drafts.length + ')</button> <span class="muted" data-wt-progress></span></p>';
+    }
+    q('[data-wt-body]').innerHTML = body + '<details class="panel" style="margin-bottom:.6rem"><summary><strong>Make a CSV with an AI tool</strong></summary>' +
         '<p class="muted">Copy this prompt into your AI tool, add your chapter content at the end, and save the reply as a .csv file.</p>' +
         '<textarea class="input" style="width:100%" rows="10" readonly data-wt-prompt>' + e(aiPrompt()) + '</textarea>' +
         '<p><button type="button" class="btn btn--sm" data-wt-copy>Copy prompt</button> <button type="button" class="btn btn--quiet btn--sm" data-wt-template>Download template</button></p></details>' +
         '<div class="panel" style="margin-bottom:.6rem"><strong>Import papers from CSV</strong><p class="muted">One file can hold many papers. You see them first; they are saved as drafts.</p>' +
         '<input type="file" accept=".csv,text/csv" data-wt-bulk style="max-width:100%"></div>' +
-        '<p><button type="button" class="btn btn--sm" data-wt-new>New week test</button></p>' + bulk + (rows || '<p class="muted">No week tests yet.</p>');
-    }).catch(function (x) { q('[data-wt-body]').innerHTML = ''; B.fail(x, 'Could not load week tests.'); });
+        '<p><button type="button" class="btn btn--sm" data-wt-new>New week test</button></p>';
   }
 
   function heading() {
@@ -327,8 +363,8 @@
       mcqs: qs.filter(function (x) { return x.section === 'A'; }).map(function (x) { return { text: x.text, options: x.options, correctIndex: x.correctIndex }; }),
       shorts: steps('B'), longs: steps('C') };
   }
-  function publishSelected(button) {
-    var ids = all('[data-wt-pick]:checked').map(function (x) { return x.value; });
+  function publishSelected(button, given) {
+    var ids = given || all('[data-wt-pick]:checked').map(function (x) { return x.value; });
     if (!ids.length) return B.toast('Tick the drafts first.', 'error');
     if (!window.confirm('Publish ' + ids.length + ' test(s) to students?')) return;
     var done = 0, failed = [], note = q('[data-wt-progress]');
@@ -389,6 +425,7 @@
       week.innerHTML = html;
     }
     if (paper) chapter.value = String(paper.chapter);
+    else if (path.length === 3) chapter.value = path[2];
     fill();
     if (paper) week.value = String(paper.week);
     chapter.addEventListener('change', fill);
@@ -417,6 +454,9 @@
   function click(ev) {
     var t = ev.target.closest && ev.target.closest('button');
     if (!t) return;
+    if (t.getAttribute('data-act') === 'pc-card') { path.push(t.getAttribute('data-key')); return draw(); }
+    if (t.getAttribute('data-act') === 'pc-up') { path.length = Number(t.getAttribute('data-depth')); return draw(); }
+    if (t.hasAttribute('data-wt-publishall')) return publishSelected(t, current.filter(function (p) { return p.status === 'Draft'; }).map(function (p) { return p.paperId; }));
     if (t.hasAttribute('data-wt-new')) return form(null, 0);
     if (t.hasAttribute('data-wt-pickall')) return all('[data-wt-pick]').forEach(function (x) { x.checked = true; });
     if (t.hasAttribute('data-wt-publishsel')) return publishSelected(t);
@@ -447,11 +487,10 @@
     host.innerHTML = '<header class="head"><div><h1 class="head__title">Week tests</h1><p class="head__sub" data-wt-sub>30 marks, 40 minutes, auto-checked.</p></div></header><div data-wt-body></div>';
     host.addEventListener('click', click);
     host.addEventListener('input', function (ev) {
-      if (ev.target.type !== 'file' && !ev.target.matches('[data-wt-pick],[data-wt-class]')) dirty = true;
+      if (ev.target.type !== 'file' && !ev.target.matches('[data-wt-pick]')) dirty = true;
       if (ev.target.matches('[data-t],[data-o],[data-good],[data-bad]')) preview(ev.target);
     });
     host.addEventListener('change', function (ev) {
-      if (ev.target.matches('[data-wt-class]')) { cls = ev.target.value; dirty = false; return list(); }
       if (!ev.target.matches('[data-wt-bulk]')) return;
       var file = ev.target.files[0];
       ev.target.value = '';

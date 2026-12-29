@@ -824,7 +824,7 @@ select.input { appearance: auto; background: var(--surface); }
      exist before the panel's inline script runs. -->
 <link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
 <script src="assets/vendor/katex/katex.min.js"></script>
-<script src="assets/js/katex-render.js"></script><script src="assets/js/boss-edit.js?v=20261228"></script>
+<script src="assets/js/katex-render.js"></script><script src="assets/js/boss-edit.js?v=20261228"></script><script src="assets/js/paper-cards.js?v=20261229"></script>
 <script src="assets/js/board-tab.js?v=20261227"></script>
 <script src="assets/js/pdf-save.js"></script>
 <link rel="stylesheet" href="assets/vendor/mathlive/mathlive-static.css">
@@ -3348,24 +3348,24 @@ window.WHAAdminRecheckBridge = {
       .then(function () { busy(button, false); });
   }
 
-  var paperList = [], paperClass = null;   // Existing papers: class cards first, then one class
+  var paperList = [], paperPath = [];      // Existing papers: class, subject, chapter, level cards, then papers
   var paperPick = {};                      // ticked papers (not Active) inside the open class
   // Only one paper per slot can be Active: activating one archives the other.
   function paperSlot(p) { return [p.level, p.classLevel, p.subject || '', p.chapterRef || ''].join('|').toLowerCase(); }
-  function classPapers() { return paperList.filter(function (p) { return String(p.classLevel) === String(paperClass); }); }
+  function scopePapers() { return window.PaperCards.walk(paperList, paperPath, true).list; }
   function paintPick() {
     var n = Object.keys(paperPick).length, btn = qs('#ba-activate-picked'), all = qs('#ba-pick-all');
     if (!btn) return;
     btn.disabled = !n; btn.textContent = n ? 'Activate selected (' + n + ')' : 'Activate selected';
-    all.checked = !!n;
+    if (all) all.checked = !!n;
   }
   function pickAll(on) {
     var used = {}, skipped = 0;
     paperPick = {};
     if (on) {
-      classPapers().forEach(function (p) { if (p.status === 'Active') used[paperSlot(p)] = 1; });
+      scopePapers().forEach(function (p) { if (p.status === 'Active') used[paperSlot(p)] = 1; });
       // The list arrives newest first, so the newest version of a slot wins.
-      classPapers().forEach(function (p) {
+      scopePapers().forEach(function (p) {
         if (p.status === 'Active') return;
         if (used[paperSlot(p)]) { skipped++; return; }
         used[paperSlot(p)] = 1; paperPick[p.paperId] = 1;
@@ -3378,17 +3378,17 @@ window.WHAAdminRecheckBridge = {
     if (skipped) toast(skipped + ' older paper(s) not ticked: their slot already has an active or newer paper.', 'ok');
   }
   function activatePicked(button) {
-    var list = classPapers().filter(function (p) { return paperPick[p.paperId]; });
+    var list = scopePapers().filter(function (p) { return paperPick[p.paperId]; });
     if (!list.length) return;
     var slots = {}, clash = null, replaced = [];
     list.forEach(function (p) {
       var k = paperSlot(p);
       if (slots[k]) clash = '"' + slots[k] + '" and "' + p.title + '"';
       slots[k] = p.title;
-      classPapers().forEach(function (a) { if (a.status === 'Active' && paperSlot(a) === k) replaced.push(a.title); });
+      scopePapers().forEach(function (a) { if (a.status === 'Active' && paperSlot(a) === k) replaced.push(a.title); });
     });
     if (clash) { toast(clash + ' use the same slot. Tick only one of them.', 'bad'); return; }
-    if (!window.confirm('Activate ' + list.length + ' paper(s) of Class ' + paperClass + '? Students will see them.' +
+    if (!window.confirm('Activate ' + list.length + ' paper(s) of Class ' + paperPath[0] + '? Students will see them.' +
       (replaced.length ? '\n\nThese active papers will move to Past: ' + replaced.join(', ') : ''))) return;
     busy(button, true);
     var done = 0, failed = [];
@@ -3410,34 +3410,27 @@ window.WHAAdminRecheckBridge = {
     paperList = list;
     paperPick = {};
     var host = qs('#ba-papers-list');
-    if (!list.length) { paperClass = null; host.innerHTML = '<div class="empty"><p>No papers yet. Build one above.</p></div>'; return; }
-    var byClass = {};
-    list.forEach(function (p) { (byClass[p.classLevel] = byClass[p.classLevel] || []).push(p); });
-    if (paperClass === null || !byClass[paperClass]) {
-      paperClass = null;
-      host.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.75rem">' +
-        Object.keys(byClass).sort(function (a, b) { return Number(a) - Number(b); }).map(function (c) {
-          var live = byClass[c].filter(function (p) { return p.status === 'Active'; }).length;
-          return '<button type="button" class="panel" data-act="paper-class" data-class="' + esc(c) + '" style="text-align:left;cursor:pointer;margin:0;color:inherit;font:inherit">' +
-            '<div class="pp-row__title">Class ' + esc(c) + '</div><div class="cell-sub">' + byClass[c].length + ' paper(s) · ' + live + ' active</div></button>';
-        }).join('') + '</div>';
+    if (!list.length) { paperPath = []; host.innerHTML = '<div class="empty"><p>No papers yet. Build one above.</p></div>'; return; }
+    var C = window.PaperCards, view = C.walk(list, paperPath, true), head = C.crumbs(view.names);
+    var drafts = view.list.filter(function (p) { return p.status !== 'Active'; });
+    if (view.cards) {
+      host.innerHTML = head + (paperPath.length && drafts.length
+        ? '<p><button class="btn btn--quiet btn--sm" type="button" data-act="activate-scope">Activate all drafts here (' + drafts.length + ')</button></p>' : '') +
+        C.grid(view.cards);
       return;
     }
     var order = { Active: 0, Draft: 1, Past: 2 };
-    var rows = byClass[paperClass].slice().sort(function (a, b) {
-      return String(a.subject).localeCompare(String(b.subject)) || String(a.level).localeCompare(String(b.level))
-        || (order[a.status] - order[b.status]) || String(a.title).localeCompare(String(b.title), undefined, { numeric: true });
+    var rows = view.list.slice().sort(function (a, b) {
+      return (order[a.status] - order[b.status]) || String(a.title).localeCompare(String(b.title), undefined, { numeric: true });
     });
     var subject = null;
-    host.innerHTML = '<p><button class="btn btn--quiet btn--sm" type="button" data-act="paper-classes">← All classes</button> <strong>Class ' + esc(paperClass) + '</strong></p>' +
+    host.innerHTML = head +
       (rows.some(function (p) { return p.status !== 'Active'; })
         ? '<p style="display:flex;flex-wrap:wrap;align-items:center;gap:.75rem">' +
           '<label style="display:inline-flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" id="ba-pick-all" data-act="pick-all" style="width:18px;height:18px"> Select all</label>' +
           '<button class="btn btn--primary btn--sm" type="button" id="ba-activate-picked" data-act="activate-picked" disabled>Activate selected</button></p>'
         : '') +
       rows.map(function (p) {
-        var head = '';
-        if ((p.subject || 'Whole class') !== subject) { subject = p.subject || 'Whole class'; head = '<h3 style="margin:1rem 0 .25rem">' + esc(subject) + '</h3>'; }
         var id = ' data-paper="' + esc(p.paperId) + '" data-title="' + esc(p.title) + '"';
         var pill = '<span class="pp-pill pp-pill--' + String(p.status).toLowerCase() + '">' + esc(p.status) + '</span>';
         var act = (p.status === 'Active')
@@ -3447,7 +3440,7 @@ window.WHAAdminRecheckBridge = {
           .filter(function (x) { return x; }).join(' · ');
         var box = p.status === 'Active' ? '' : '<input type="checkbox" data-act="pick-paper" data-pick="' + esc(p.paperId) +
           '" aria-label="Select ' + esc(p.title) + '" style="width:18px;height:18px;flex:none;margin-right:.6rem">';
-        return head + '<div class="pp-row">' + box +
+        return '<div class="pp-row">' + box +
           '<div class="pp-row__main" style="flex:1"><div class="pp-row__title">' + esc(p.title) + '</div>' +
           '<div class="cell-sub">' + meta + '</div></div>' +
           '<div class="pp-row__side" style="flex-wrap:wrap">' + pill +
@@ -3476,8 +3469,9 @@ window.WHAAdminRecheckBridge = {
       return paintPick();
     }
     if (act === 'activate-picked') return activatePicked(t);
-    if (act === 'paper-class') { paperClass = t.getAttribute('data-class'); return renderPapers(paperList); }
-    if (act === 'paper-classes') { paperClass = null; return renderPapers(paperList); }
+    if (act === 'pc-card') { paperPath.push(t.getAttribute('data-key')); return renderPapers(paperList); }
+    if (act === 'pc-up') { paperPath.length = Number(t.getAttribute('data-depth')); return renderPapers(paperList); }
+    if (act === 'activate-scope') { pickAll(true); return activatePicked(t); }
     if (act === 'deactivate-paper' || act === 'delete-paper') {
       var del = act === 'delete-paper', pid = t.getAttribute('data-paper'), name = t.getAttribute('data-title');
       if (!window.confirm(del ? 'Delete "' + name + '" permanently? This cannot be undone.'
@@ -6004,7 +5998,7 @@ window.WHAAdminRecheckBridge = {
   </div>
 <script src="assets/js/admin-rechecking.js"></script>
 <script src="assets/js/paper-requests.js"></script>
-<script src="assets/js/week-tests.js"></script>
+<script src="assets/js/week-tests.js?v=20261229"></script>
 <script src="assets/js/staff-shell.js"></script>
 <script src="assets/js/staff-contrast.js"></script>
 </body>
