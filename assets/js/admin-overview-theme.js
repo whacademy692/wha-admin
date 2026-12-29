@@ -177,7 +177,7 @@
     const b=document.createElement('button'); b.type='button'; b.className='wha-admin-theme-button'; b.dataset.adminThemeButton='true';
     b.innerHTML='<span>◐</span><span data-admin-theme-label>Theme</span>';
     b.addEventListener('click',()=>{const m=modal();m.hidden=false;apply(saved());});
-    f.appendChild(b); s.appendChild(f);
+    f.appendChild(b); const foot=s.querySelector(':scope > .side__foot'); s.insertBefore(f,foot);
   }
 
   function kpi(id,label,note,icon){return `<article class="wha-admin-kpi wha-admin-kpi--${id}"><span class="wha-admin-kpi__icon">${icon}</span><strong id="wha-kpi-${id}">—</strong><span>${label}</span><small>${note}</small></article>`;}

@@ -201,7 +201,7 @@
     modal();
     apply(saved());
     if(!observer){
-      observer=new MutationObserver(queueNormalize);
+      observer=new MutationObserver(()=>{const s=document.querySelector('.wha-teacher-sidebar');if(s&&!s.querySelector('[data-teacher-theme-button]')){control();apply(saved());}queueNormalize();});
       observer.observe(document.body,{childList:true,subtree:true});
     }
     queueNormalize();

@@ -55,7 +55,8 @@
     if (!nav || !main) return;
     var btn = document.createElement('button');
     btn.className = 'side__item'; btn.type = 'button'; btn.dataset.view = 'paperrequests';
-    btn.innerHTML = '<span>Paper requests</span><span></span>';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6"/></svg><span>Paper requests</span><span></span>';
+    btn.dataset.whaStaffNav = 'Paper requests';
     badge = btn.lastChild;
     nav.insertBefore(btn, nav.querySelector('[data-view="grading"]'));
     host = document.createElement('section');

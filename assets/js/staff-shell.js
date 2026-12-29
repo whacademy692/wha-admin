@@ -71,7 +71,33 @@
       .wha-staff-nav-icon{width:22px;flex:0 0 22px;text-align:center}.wha-staff-sidebar__footer{margin-top:auto;padding-top:13px;border-top:1px solid rgba(255,255,255,.14)}
       body.wha-teacher-shell{padding-left:248px!important;background:#f7f8ff!important}
       body.wha-teacher-shell .wha-teacher-original-tabs{display:none!important}
-      @media(max-width:899px){body.wha-teacher-shell{padding-left:0!important}.wha-teacher-sidebar{position:relative!important;width:auto!important;height:auto!important;inset:auto!important;margin:12px!important;border-radius:18px!important}.wha-teacher-sidebar .wha-staff-sidebar__nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+      @media(min-width:900px){
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar{overflow:hidden!important}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>*{flex:0 0 auto}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.side__nav,html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.wha-staff-sidebar__nav{flex:1 1 0!important;min-height:0;flex-wrap:nowrap;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent;margin:0 -6px;padding:0 6px 8px}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.side__nav>*,html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.wha-staff-sidebar__nav>*{flex-shrink:0}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.wha-admin-theme-footer{margin-top:0;border-top:1px solid rgba(255,255,255,.28)}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.side__foot{margin-top:8px}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.wha-staff-sidebar__footer{margin-top:0;border-top:1px solid rgba(255,255,255,.28);padding-top:10px}
+      }
+      .wha-menu-btn,.wha-menu-backdrop{display:none}
+      @media(max-width:899px){
+        html body.wha-teacher-shell{padding-left:0!important;padding-top:60px!important}
+        html body.wha-admin-shell{padding-left:0!important}
+        html body.wha-admin-shell .main{padding-top:66px!important}
+        html body.wha-admin-shell .wha-menu-btn,html body.wha-teacher-shell .wha-menu-btn{display:grid;place-items:center;position:fixed;top:12px;left:12px;z-index:997;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:#4338ca;color:#fff;box-shadow:0 8px 20px rgba(49,46,129,.3);cursor:pointer}
+        html body.wha-menu-open .wha-menu-backdrop{display:block;position:fixed;inset:0;z-index:998;background:rgba(10,8,35,.55)}
+        html body.wha-menu-open{overflow:hidden!important}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar{position:fixed!important;inset:0 auto 0 0!important;width:min(280px,84vw)!important;height:100vh!important;height:100dvh!important;margin:0!important;padding:16px 14px!important;border-radius:0!important;display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;gap:8px!important;overflow:hidden!important;transform:translateX(-105%);visibility:hidden;transition:transform .2s ease,visibility .2s;z-index:999!important}
+        html body.wha-menu-open .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar{transform:none;visibility:visible}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>*{flex:0 0 auto}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.side__brand{display:grid!important}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.side__nav,html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.wha-staff-sidebar__nav{display:flex!important;flex-direction:column!important;flex:1 1 0!important;flex-wrap:nowrap!important;min-height:0;overflow-y:auto!important;overscroll-behavior:contain;gap:5px}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.side__nav>*,html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.wha-staff-sidebar__nav>*{width:100%!important;flex-shrink:0;white-space:normal!important}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.wha-admin-theme-footer,html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.wha-staff-sidebar__footer{margin:0;border-top:1px solid rgba(255,255,255,.28);padding-top:10px}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar>.side__foot{display:flex!important;flex-direction:column!important;align-items:stretch!important;margin:0!important}
+        html body .wha-staff-sidebar.wha-staff-sidebar.wha-staff-sidebar .side__who{display:block!important}
+      }
     `;
     document.head.appendChild(s);
   }
@@ -220,7 +246,11 @@
     return true;
   }
   function adminRoot() {
-    const matches = ADMIN_NAV.map(byText).filter(el => el && visible(el));
+    const found = ADMIN_NAV.map(byText).filter(Boolean);
+    // Use the real sidebar element: on a phone it is full width, so measuring picked only the menu list.
+    const aside = document.querySelector('#console aside.side');
+    if (aside && found.filter(el => aside.contains(el)).length >= 5) return {root:aside,matches:found.filter(el => aside.contains(el))};
+    const matches = found.filter(visible);
     if (matches.length < 5) return null;
     let root = commonAncestor(matches);
     if (!root) return null;
@@ -246,7 +276,7 @@
     if (adminLoginVisible()) return false;
 
     const existing=document.querySelector('.wha-admin-sidebar');
-    if (existing && visible(existing)) { ensureAdminEnhancements(); return true; }
+    if (existing) { ensureAdminEnhancements(); return true; }
     const found=adminRoot(); if(!found)return false;
     found.root.classList.add('wha-staff-sidebar','wha-admin-sidebar');
     found.matches.forEach(el=>{
@@ -258,11 +288,33 @@
       if(/\b(active|selected|is-active)\b/i.test(el.className||'')||el.getAttribute('aria-current')==='page') el.dataset.whaActive='true';
     });
     document.body.classList.add('wha-admin-shell');
+    found.root.addEventListener('click',e=>{
+      const item=e.target.closest('button[data-view]'); if(!item)return;
+      found.root.querySelectorAll('[data-wha-active]').forEach(x=>delete x.dataset.whaActive);
+      item.dataset.whaActive='true';
+    });
     ensureAdminEnhancements();
     return true;
   }
+  function setupMobileMenu() {
+    if (document.querySelector('.wha-menu-btn')) return;
+    const btn=document.createElement('button');
+    btn.type='button'; btn.className='wha-menu-btn'; btn.setAttribute('aria-label','Open menu'); btn.setAttribute('aria-expanded','false');
+    btn.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+    const back=document.createElement('div'); back.className='wha-menu-backdrop';
+    const set=open=>{document.body.classList.toggle('wha-menu-open',open);btn.setAttribute('aria-expanded',String(open));};
+    btn.addEventListener('click',()=>set(true));
+    back.addEventListener('click',()=>set(false));
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')set(false);});
+    document.addEventListener('click',e=>{
+      if(e.target.closest('.wha-staff-sidebar .side__nav button, .wha-staff-sidebar .side__nav a, .wha-staff-sidebar__nav button, .wha-staff-sidebar__nav a, .wha-staff-sidebar .side__foot button, [data-admin-theme-button], [data-teacher-theme-button]'))set(false);
+    },true);
+    matchMedia('(min-width:900px)').addEventListener('change',e=>{if(e.matches)set(false);});
+    document.body.append(btn,back);
+  }
   function boot() {
     injectStyles();
+    setupMobileMenu();
     const teacher=/teacher\.html$/i.test(location.pathname);
     if(teacher){
       const refresh=()=>teacherLoginVisible()?removeTeacherSidebar():setupTeacher();

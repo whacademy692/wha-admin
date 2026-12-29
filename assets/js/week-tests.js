@@ -412,7 +412,8 @@
     if (!nav || !main) return;
     var btn = document.createElement('button');
     btn.className = 'side__item'; btn.type = 'button'; btn.dataset.view = 'weektests';
-    btn.innerHTML = '<span>Week tests</span>';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4"/></svg><span>Week tests</span>';
+    btn.dataset.whaStaffNav = 'Week tests';
     nav.insertBefore(btn, nav.querySelector('[data-view="grading"]'));
     build().dataset.panel = 'weektests';
     main.appendChild(host);
