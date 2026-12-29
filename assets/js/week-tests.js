@@ -1,11 +1,12 @@
 /* week-tests.js - make week test papers (30 marks, 40 minutes: 16 MCQs, 4 short, 1 long).
-   Admin: its own sidebar view. Teacher: a button above the tabs (Class 11 Mathematics teachers). */
+   Admin: its own sidebar view. Teacher: a button above the tabs (Class 9 and Class 11 Mathematics teachers). */
 (function () {
   'use strict';
   var admin = !!window.WHAAdminRecheckBridge;
   var B = window.WHAAdminRecheckBridge || window.WHATeacherRecheckBridge;
   if (!B) return;
   var who = admin ? 'admin' : 'teacher', host = null, weeks = {}, editing = '', dirty = false, current = [], batch = null;
+  var classes = {}, cls = '', all_ = []; // classes this person may manage, the chosen one, every paper from the server
   function e(v) { return B.esc(v == null ? '' : String(v)); }
   function call(op, params) { return B.authed(who + '/weekTests/' + op, params || {}); }
   function q(sel) { return host.querySelector(sel); }
@@ -139,7 +140,7 @@
   function fits(p) { return !!weeks[p.chapter] && p.week >= 1 && p.week <= weeks[p.chapter]; }
   // Import inside the form: exactly one paper, shown for checking before it is saved.
   function importOne(file) {
-    var keep = { paperId: editing, chapter: q('[data-wt="chapter"]').value, week: q('[data-wt="week"]').value, title: q('[data-wt="title"]').value };
+    var keep = { paperId: editing, classLevel: cls, chapter: q('[data-wt="chapter"]').value, week: q('[data-wt="week"]').value, title: q('[data-wt="title"]').value };
     readCsv(file, function (papers) {
       if (papers.length > 1) return B.toast('This file has ' + papers.length + ' papers. Import it from the week tests list.', 'error');
       var p = papers[0];
@@ -187,7 +188,7 @@
         var status = body.querySelector('[data-wt-status="' + i + '"]');
         if (!status) return;
         status.textContent = 'Saving…';
-        return call('save', { paper: { paperId: '', publish: false, chapter: p.chapter, week: p.week, title: p.title, mcqs: p.mcqs, shorts: p.shorts, longs: p.longs } })
+        return call('save', { paper: { paperId: '', publish: false, classLevel: cls, chapter: p.chapter, week: p.week, title: p.title, mcqs: p.mcqs, shorts: p.shorts, longs: p.longs } })
           .then(function () { saved++; status.textContent = 'Saved as draft.'; })
           .catch(function (x) { failed++; status.textContent = 'Not saved: ' + ((x && x.message) || 'please try again.'); });
       });
@@ -200,7 +201,7 @@
     var c = RULES.counts, m = RULES.minSteps, len = RULES.length;
     var perChapter = Object.keys(weeks).map(function (k) { return 'Chapter ' + k + ': ' + weeks[k]; }).join(', ');
     return [
-      'Make week test papers for FBISE Class 11 Mathematics as one CSV file, using only the content I give you at the end.',
+      'Make week test papers for FBISE Class ' + cls + ' Mathematics as one CSV file, using only the content I give you at the end.',
       'Reply with the CSV inside one code block and nothing else.',
       '',
       'FORMAT',
@@ -279,26 +280,74 @@
     editing = ''; dirty = false; batch = null;
     q('[data-wt-body]').innerHTML = '<p class="muted">Loading…</p>';
     call('list').then(function (d) {
-      weeks = d.weeks || {};
-      current = d.papers || [];
-      var rows = (d.papers || []).map(function (p) {
+      classes = d.classes || { '11': d.weeks || {} }; // a server before v12.48 sends weeks only
+      if (!classes[cls]) cls = Object.keys(classes)[0];
+      weeks = classes[cls] || {};
+      all_ = d.papers || [];
+      current = all_.filter(function (p) { return String(p.classLevel || 11) === cls; });
+      heading();
+      var drafts = current.filter(function (p) { return p.status === 'Draft'; }).length;
+      var rows = current.map(function (p) {
         return '<article class="panel" style="margin-bottom:.6rem;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:space-between;align-items:center">' +
-          '<div style="min-width:0"><strong>' + e(p.title) + '</strong><div class="muted">Chapter ' + e(p.chapter) + ' · Week ' + e(p.week) + ' · ' + e(p.status) + '</div></div><div>' +
+          '<label style="display:flex;gap:.6rem;align-items:center;min-width:0">' +
+          (p.status === 'Draft' ? '<input type="checkbox" data-wt-pick value="' + e(p.paperId) + '">' : '') +
+          '<span style="min-width:0"><strong>' + e(p.title) + '</strong><span class="muted" style="display:block">Chapter ' + e(p.chapter) + ' · Week ' + e(p.week) + ' · ' + e(p.status) + '</span></span></label><div>' +
           (p.status !== 'Archived' ? '<button type="button" class="btn btn--quiet btn--sm" data-wt-open="' + e(p.paperId) + '">Open</button> ' +
             '<button type="button" class="btn btn--quiet btn--sm" data-wt-archive="' + e(p.paperId) + '">Archive</button>' : '') +
           '</div></article>';
       }).join('');
-      q('[data-wt-body]').innerHTML = '<details class="panel" style="margin-bottom:.6rem"><summary><strong>Make a CSV with an AI tool</strong></summary>' +
+      var pickClass = Object.keys(classes).length > 1 ? field('Class', '<select class="input" data-wt-class>' + Object.keys(classes).map(function (c) {
+        return '<option value="' + c + '"' + (c === cls ? ' selected' : '') + '>Class ' + c + '</option>'; }).join('') + '</select>') : '';
+      var bulk = drafts ? '<p><button type="button" class="btn btn--quiet btn--sm" data-wt-pickall>Select all drafts</button> ' +
+        '<button type="button" class="btn btn--sm" data-wt-publishsel>Publish selected</button> <span class="muted" data-wt-progress></span></p>' : '';
+      q('[data-wt-body]').innerHTML = pickClass + '<details class="panel" style="margin-bottom:.6rem"><summary><strong>Make a CSV with an AI tool</strong></summary>' +
         '<p class="muted">Copy this prompt into your AI tool, add your chapter content at the end, and save the reply as a .csv file.</p>' +
         '<textarea class="input" style="width:100%" rows="10" readonly data-wt-prompt>' + e(aiPrompt()) + '</textarea>' +
         '<p><button type="button" class="btn btn--sm" data-wt-copy>Copy prompt</button> <button type="button" class="btn btn--quiet btn--sm" data-wt-template>Download template</button></p></details>' +
         '<div class="panel" style="margin-bottom:.6rem"><strong>Import papers from CSV</strong><p class="muted">One file can hold many papers. You see them first; they are saved as drafts.</p>' +
         '<input type="file" accept=".csv,text/csv" data-wt-bulk style="max-width:100%"></div>' +
-        '<p><button type="button" class="btn btn--sm" data-wt-new>New week test</button></p>' + (rows || '<p class="muted">No week tests yet.</p>');
+        '<p><button type="button" class="btn btn--sm" data-wt-new>New week test</button></p>' + bulk + (rows || '<p class="muted">No week tests yet.</p>');
     }).catch(function (x) { q('[data-wt-body]').innerHTML = ''; B.fail(x, 'Could not load week tests.'); });
   }
 
+  function heading() {
+    var el = host.querySelector('[data-wt-sub]');
+    if (el) el.textContent = 'Class ' + cls + ' Mathematics. 30 marks, 40 minutes, auto-checked.';
+  }
+  // A stored paper in the shape the save call takes.
+  function asInput(paper) {
+    var qs = paper.questionsJson || [];
+    function steps(section) {
+      return qs.filter(function (x) { return x.section === section; }).map(function (x) {
+        return { text: x.text, correct: (x.steps || []).filter(function (s) { return !s.distractor; }).map(function (s) { return s.text; }),
+          wrong: (x.steps || []).filter(function (s) { return s.distractor; }).map(function (s) { return s.text; }) };
+      });
+    }
+    return { paperId: paper.paperId, publish: true, classLevel: paper.classLevel, chapter: paper.chapter, week: paper.week, title: paper.title,
+      mcqs: qs.filter(function (x) { return x.section === 'A'; }).map(function (x) { return { text: x.text, options: x.options, correctIndex: x.correctIndex }; }),
+      shorts: steps('B'), longs: steps('C') };
+  }
+  function publishSelected(button) {
+    var ids = all('[data-wt-pick]:checked').map(function (x) { return x.value; });
+    if (!ids.length) return B.toast('Tick the drafts first.', 'error');
+    if (!window.confirm('Publish ' + ids.length + ' test(s) to students?')) return;
+    var done = 0, failed = [], note = q('[data-wt-progress]');
+    button.disabled = true;
+    ids.reduce(function (chain, id) {
+      return chain.then(function () {
+        note.textContent = 'Publishing ' + (done + failed.length + 1) + ' of ' + ids.length + '…';
+        return call('get', { paperId: id }).then(function (d) { return call('save', { paper: asInput(d.paper) }); })
+          .then(function () { done++; })
+          .catch(function (x) { failed.push((x && x.message) || 'please try again.'); });
+      });
+    }, Promise.resolve()).then(function () {
+      B.toast(done + ' published' + (failed.length ? ', ' + failed.length + ' not published: ' + failed[0] : '') + '.', failed.length ? 'error' : 'success');
+      list();
+    });
+  }
+
   function form(paper, attempts) {
+    if (paper && paper.classLevel) { cls = String(paper.classLevel); weeks = classes[cls] || weeks; heading(); }
     editing = paper ? paper.paperId : ''; dirty = false;
     var qs = (paper && paper.questionsJson) || [];
     function find(id) { return qs.filter(function (x) { return x.qId === id; })[0] || {}; }
@@ -309,6 +358,7 @@
       (attempts ? '' : '<div class="panel" style="margin-bottom:.8rem"><strong>Import from CSV</strong>' +
         '<p class="muted">Fills the form below from a file; nothing is saved until you press a save button. It replaces the questions now in the form.</p>' +
         '<input type="file" accept=".csv,text/csv" data-wt-file style="max-width:100%"> <button type="button" class="btn btn--quiet btn--sm" data-wt-template>Download template</button></div>') +
+      '<p><strong>Class ' + e(cls) + ' Mathematics</strong></p>' +
       field('Chapter', '<select class="input" data-wt="chapter">' + Object.keys(weeks).map(function (c) { return '<option value="' + c + '">Chapter ' + c + '</option>'; }).join('') + '</select>') +
       field('Week', '<select class="input" data-wt="week"></select>') +
       field('Title (optional)', '<input class="input" style="width:100%" data-wt="title" maxlength="160" value="' + e(paper ? paper.title : '') + '">') +
@@ -355,7 +405,7 @@
     function split(v) { return v.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
     function stepQ(box) { return { text: box.querySelector('[data-t]').value, correct: split(box.querySelector('[data-good]').value), wrong: split(box.querySelector('[data-bad]').value) }; }
     return {
-      paperId: editing, publish: publish, chapter: q('[data-wt="chapter"]').value, week: q('[data-wt="week"]').value, title: q('[data-wt="title"]').value,
+      paperId: editing, publish: publish, classLevel: cls, chapter: q('[data-wt="chapter"]').value, week: q('[data-wt="week"]').value, title: q('[data-wt="title"]').value,
       mcqs: all('[data-wt-mcq]').map(function (box) {
         var on = box.querySelector('input[type="radio"]:checked');
         return { text: box.querySelector('[data-t]').value, options: Array.prototype.map.call(box.querySelectorAll('[data-o]'), function (x) { return x.value; }), correctIndex: on ? Number(on.value) : -1 };
@@ -368,6 +418,8 @@
     var t = ev.target.closest && ev.target.closest('button');
     if (!t) return;
     if (t.hasAttribute('data-wt-new')) return form(null, 0);
+    if (t.hasAttribute('data-wt-pickall')) return all('[data-wt-pick]').forEach(function (x) { x.checked = true; });
+    if (t.hasAttribute('data-wt-publishsel')) return publishSelected(t);
     if (t.hasAttribute('data-wt-template')) return template();
     if (t.hasAttribute('data-wt-copy')) return copyPrompt();
     if (t.hasAttribute('data-wt-bulksave')) return saveBatch(t);
@@ -392,13 +444,14 @@
   function build() {
     host = document.createElement('section');
     host.hidden = true;
-    host.innerHTML = '<header class="head"><div><h1 class="head__title">Week tests</h1><p class="head__sub">Class 11 Mathematics. 30 marks, 40 minutes, auto-checked.</p></div></header><div data-wt-body></div>';
+    host.innerHTML = '<header class="head"><div><h1 class="head__title">Week tests</h1><p class="head__sub" data-wt-sub>30 marks, 40 minutes, auto-checked.</p></div></header><div data-wt-body></div>';
     host.addEventListener('click', click);
     host.addEventListener('input', function (ev) {
-      if (ev.target.type !== 'file') dirty = true;
+      if (ev.target.type !== 'file' && !ev.target.matches('[data-wt-pick],[data-wt-class]')) dirty = true;
       if (ev.target.matches('[data-t],[data-o],[data-good],[data-bad]')) preview(ev.target);
     });
     host.addEventListener('change', function (ev) {
+      if (ev.target.matches('[data-wt-class]')) { cls = ev.target.value; dirty = false; return list(); }
       if (!ev.target.matches('[data-wt-bulk]')) return;
       var file = ev.target.files[0];
       ev.target.value = '';
@@ -435,7 +488,7 @@
       if (app.hidden) { seen = false; dirty = false; open.hidden = true; host.hidden = true; host.querySelector('[data-wt-body]').innerHTML = ''; return; }
       if (seen) return;
       seen = true;
-      call('list').then(function () { open.hidden = false; }).catch(function () { /* not a Class 11 Maths teacher */ });
+      call('list').then(function () { open.hidden = false; }).catch(function () { /* not a Class 9 or 11 Maths teacher */ });
     };
     new MutationObserver(check).observe(app, { attributes: true, attributeFilter: ['hidden'] });
     check();
