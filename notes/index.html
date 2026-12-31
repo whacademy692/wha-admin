@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'">
+<title>Teacher Notes · W.H. Academy</title>
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="anim/anim-vars.css">
+<link rel="stylesheet" href="anim/anim.css">
+<link rel="stylesheet" href="viz.css">
+<link rel="stylesheet" href="ex-pen.css">
+<link rel="stylesheet" href="notes.css">
+</head>
+<body>
+<div class="top">
+  <button type="button" id="menu" class="tb" aria-controls="side">☰ Lectures</button>
+  <b class="brand" id="ttl">Teacher Notes</b>
+  <span class="sp"></span>
+  <button type="button" class="tb" id="smaller" aria-label="Smaller text">A−</button>
+  <button type="button" class="tb" id="bigger" aria-label="Bigger text">A+</button>
+  <button type="button" class="tb" id="full" aria-label="Full screen">⛶ Full screen</button>
+</div>
+<nav id="side" aria-label="Lectures"></nav>
+<main id="main-content"><p class="loading">Loading notes…</p></main>
+<div id="pager"><button type="button" class="btn ghost" id="prev">← Previous</button><button type="button" class="btn" id="next">Next →</button></div>
+<div id="anim-modal" hidden><div class="am-bar"><b>Animation</b><button type="button" class="btn" id="anim-close">Close ✕</button></div><div id="anim-host"></div></div>
+<script src="../assets/vendor/katex/katex.min.js"></script>
+<script src="anim/anim-text.js"></script>
+<script src="anim/anim-expr.js"></script>
+<script src="anim/anim-engine.js"></script>
+<script src="anim/anim-shapes.js"></script>
+<script src="anim/anim-ui.js"></script>
+<script src="viz.js"></script>
+<script src="notes.js"></script>
+<script src="ex-pen.js"></script>
+</body>
+</html>

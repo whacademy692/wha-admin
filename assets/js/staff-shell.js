@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const TEACHER_NAV = ['Boss Papers', 'Grading', 'Rechecking', 'Exercise', 'Whiteboard'];
+  const TEACHER_NAV = ['Boss Papers', 'Grading', 'Rechecking', 'Exercise', 'Whiteboard', 'Teacher Notes'];
   const ADMIN_NAV = ['Students','Overview','Boss Papers','Grading','Teachers','Devices','Insights','Rechecking','Analytics','Exercise','Whiteboard'];
   const STYLE_ID = 'wha-staff-shell-style';
   function norm(v) { return String(v || '').replace(/\s+/g,' ').trim(); }
@@ -164,7 +164,7 @@
     aside.className='wha-staff-sidebar wha-teacher-sidebar';
     aside.appendChild(brand('Teacher workspace'));
     const nav = document.createElement('nav'); nav.className='wha-staff-sidebar__nav';
-    const icons={'Boss Papers':'◇','Grading':'✓','Rechecking':'↪','Exercise':'✎','Whiteboard':'▭'};
+    const icons={'Boss Papers':'◇','Grading':'✓','Rechecking':'↪','Exercise':'✎','Whiteboard':'▭','Teacher Notes':'▤'};
     const teacherButtons={};
     let teacherActiveLabel='';
     function visibleTeacherSection(){
