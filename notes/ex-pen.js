@@ -331,7 +331,13 @@
     });
     return out;
   }
+  function runFont(so) { return function (r) { return fontOf({ i: r.i, b: r.b, ff: so.ff }, so.fs); }; }
   function textBox(so) {
+    if (so.rich) {
+      var rows = window.WHARich.wrap(ctx, so.rich, so.bw || 0, runFont(so)), rw = 0;
+      rows.forEach(function (r) { rw = Math.max(rw, r.w); });
+      return { x: so.x, y: so.y, w: so.bw || Math.max(rw, so.fs * 0.6), h: rows.length * so.fs * 1.25, rows: rows };
+    }
     var L = wrapped(so), mw = 0;
     L.forEach(function (t) { mw = Math.max(mw, ctx.measureText(t).width); });
     return { x: so.x, y: so.y, w: so.bw || Math.max(mw, so.fs * 0.6), h: L.length * so.fs * 1.25, L: L };
@@ -384,6 +390,7 @@
       if (so._edit) return;
       var tb = textBox(so);
       c.save(); c.fillStyle = so.c; c.textBaseline = 'top'; c.font = fontOf(so, so.fs);
+      if (tb.rows) { window.WHARich.draw(c, tb.rows, so.x, so.y, so.fs * 1.25, runFont(so), [so.fs * 1.06, Math.max(1.5, so.fs / 14)]); c.restore(); return; }
       tb.L.forEach(function (t, i) {
         var y = so.y + i * so.fs * 1.25;
         c.fillText(t, so.x, y);
@@ -466,14 +473,17 @@
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(hd.size[0], hd.size[1], 9, 0, 7); ctx.fill(); ctx.stroke();
       ctx.fillRect(hd.width[0] - 6, hd.width[1] - 11, 12, 22); ctx.strokeRect(hd.width[0] - 6, hd.width[1] - 11, 12, 22);
+      ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.arc(hd.move[0], hd.move[1], 10, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✥', hd.move[0], hd.move[1] + 0.5);
     }
     ctx.restore();
   }
-  function textHandles(so) { var b = bbox(so); return { size: [b[2] + 5, b[3] + 5], width: [b[2] + 5, (b[1] + b[3]) / 2 - 4], box: b }; }
+  function textHandles(so) { var b = bbox(so); return { size: [b[2] + 5, b[3] + 5], width: [b[2] + 5, (b[1] + b[3]) / 2 - 4], move: [b[0] - 9, b[1] - 9], box: b }; }
   function handleAt(x, y, touch) {
     if (sel.length !== 1 || sel[0].k !== 'txt') return null;
     var g = geom(sel[0]); if (!g) return null;
     var so = toScreen(sel[0], g), hd = textHandles(so), r = touch ? 22 : 13;
+    if (dist(x, y, hd.move[0], hd.move[1]) <= r + 2) return { kind: 'tmove', g: g, box: hd.box };
     if (dist(x, y, hd.size[0], hd.size[1]) <= r) return { kind: 'tsize', g: g, box: hd.box };
     if (dist(x, y, hd.width[0], hd.width[1]) <= r) return { kind: 'twidth', g: g, box: hd.box };
     return null;
@@ -560,7 +570,7 @@
     sel.forEach(function (o) {
       if (o.k === 'poly') {
         if (selEdge >= 0 && sel.length === 1 && S.scope === 'side') o.ed[selEdge].c = c; else o.ed.forEach(function (e) { e.c = c; });
-      } else o.c = c;
+      } else { o.c = c; if (o.rich) restyle(o, 'c', c); }
     });
   }
   function applyWidth(w) {
@@ -609,7 +619,7 @@
   function onDown(e) {
     if (!ready || S.hidden) return;
     if (e.button != null && e.button > 0 && e.pointerType === 'mouse') return;
-    if (isTouch(e) && !S.finger) { gest = { scroll: true, y: e.clientY, id: e.pointerId }; try { cv.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } e.preventDefault(); return; }
+    if (isTouch(e) && !S.finger) { gest = { scroll: true, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId }; try { cv.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } e.preventDefault(); return; }
     fr = {};
     var p = pt(e), t = S.tool;
     if (taEl) endText(true);
@@ -673,7 +683,21 @@
     if (!gest) return;
     if (gest.id != null && e.pointerId !== gest.id) return;
     var g = gest; gest = null; fr = {};
-    if (g.scroll) return;
+    if (g.scroll) {
+      /* a finger tap (no scrolling) opens written text, or starts a new box with the text tool */
+      if (e.type === 'pointerup' && dist(e.clientX, e.clientY, g.x0, g.y0) < 8) {
+        var fh = pick(e.clientX, e.clientY, true), ft = fh && fh.it.o.k === 'txt' ? fh.it.o : null;
+        if (ft) { e.preventDefault(); openText(ft, [e.clientX, e.clientY]); invalidate(); }
+        else if (S.tool === 'text') { e.preventDefault(); sel = []; selEdge = -1; startText(e.clientX, e.clientY, null); }
+      }
+      return;
+    }
+    /* a click (no drag) on written text opens it */
+    var tap = null;
+    if ((g.kind === 'ink' && !g.hl && g.pts.every(function (q) { return dist(q[0], q[1], g.pts[0][0], g.pts[0][1]) < 4; })) || (g.kind === 'move' && !g.moved && !g.grip && !e.shiftKey)) {
+      var th = pick(e.clientX, e.clientY, isTouch(e)); if (th && th.it.o.k === 'txt') tap = th.it.o;
+    }
+    if (tap) { e.preventDefault(); openText(tap, [e.clientX, e.clientY]); invalidate(); return; }
     if (g.kind === 'ink') {
       var so = { k: 'pen', hl: g.hl ? 1 : 0, c: g.live.c, w: g.live.w, pts: g.pts };
       objs.push(fromScreen(so, g.a)); commit();
@@ -767,6 +791,7 @@
   }
   function selectDown(e, p) {
     var th = handleAt(p[0], p[1], isTouch(e));
+    if (th && th.kind === 'tmove') { gest = { kind: 'move', id: e.pointerId, start: p, moved: false, edgeClick: null, grip: true, orig: [{ o: sel[0], c: clone(sel[0]) }] }; return; }
     if (th) { gest = { kind: th.kind, id: e.pointerId, o: sel[0], c: clone(sel[0]), g: th.g, box: th.box }; return; }
     var vi = vertexAt(p[0], p[1]);
     if (vi >= 0) { gest = { kind: 'vertex', id: e.pointerId, o: sel[0], i: vi }; return; }
@@ -808,60 +833,96 @@
   }
 
   /* ---------------------------------------------------------------- text */
-  function startText(cx, cy, ex) {
+  /* The box being typed in is a small editor: words can be coloured or made bold, italic or underlined, and the round
+     handle at its corner drags it anywhere. What is saved: o.s (the words) and, only if styles are mixed, o.rich. */
+  var Rich = window.WHARich;
+  function restyle(o, key, val) {
+    if (!o.rich) return;
+    o.rich.forEach(function (l) { l.forEach(function (r) { r[key] = val; }); });
+  }
+  function startText(cx, cy, ex, at) {
     endText(true);
-    var ta = h('textarea', { class: 'exp__ta', rows: '1', 'aria-label': 'Write text', spellcheck: 'false' });
-    ta.value = ex ? ex.s : '';
-    ta.style.left = cx + 'px'; ta.style.top = cy + 'px';
-    root.appendChild(ta); taEl = ta;
-    ta._ex = ex || null; ta._at = [cx, cy];
+    var base = { b: (ex ? ex.b : S.b) === 0 ? 0 : 1, i: 0, u: 0, c: ex ? ex.c : S.color };
+    var ta = h('div', { class: 'exp__ta', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Write text', spellcheck: 'false' });
+    var grip = h('button', { type: 'button', class: 'exp__tgrip', title: 'Drag to move this text', 'aria-label': 'Move this text', text: '✥' });
+    var box = h('div', { class: 'exp__tbox' }, [grip, ta]);
+    if (ex) Rich.fill(ta, ex.rich || Rich.fromPlain(ex.s, { b: base.b, i: ex.i ? 1 : 0, u: ex.u ? 1 : 0, c: ex.c }), base);
+    box.style.left = cx + 'px'; box.style.top = cy + 'px';
+    root.appendChild(box); taEl = ta;
+    ta._box = box; ta._base = base; ta._ex = ex || null; ta._at = [cx, cy]; ta._from = [cx, cy];
     if (ex) { ex._edit = true; sel = [ex]; selEdge = -1; }
     styleText();
-    ta.addEventListener('input', styleText);
+    Rich.plainPaste(ta);
     ta.addEventListener('keydown', function (ev) {
       ev.stopPropagation();
+      if (Rich.keys(ev, ta)) { refreshBar(); return; }
       if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); endText(true); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); Rich.lineBreak(ta); }
       else if (ev.key === 'Escape') { ev.preventDefault(); endText(false); }
     });
     /* choosing a font or size in the toolbar must not close the box being typed */
-    ta.addEventListener('blur', function () { setTimeout(function () { if (taEl === ta && document.activeElement !== ta && !bar.contains(document.activeElement)) endText(true); }, 0); });
-    ta.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
-    setTimeout(function () { ta.focus(); }, 0);
+    ta.addEventListener('blur', function () { setTimeout(function () { if (taEl === ta && !ta._drag && document.activeElement !== ta && !bar.contains(document.activeElement)) endText(true); }, 0); });
+    box.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+    grip.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault(); ta._drag = true;
+      try { grip.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      var dx = ev.clientX - ta._at[0], dy = ev.clientY - ta._at[1];
+      function mv(m) {
+        ta._at = [clamp(m.clientX - dx, 0, window.innerWidth - 30), clamp(m.clientY - dy, 20, window.innerHeight - 30)];
+        box.style.left = ta._at[0] + 'px'; box.style.top = ta._at[1] + 'px';
+      }
+      function up() { ta._drag = false; grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); ta.focus(); }
+      grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+    });
+    setTimeout(function () {
+      if (taEl !== ta) return;
+      ta.focus();
+      var r = null, s = window.getSelection();
+      if (at && document.caretRangeFromPoint) r = document.caretRangeFromPoint(at[0], at[1]);
+      if (!r || !ta.contains(r.startContainer)) { r = document.createRange(); r.selectNodeContents(ta); r.collapse(false); }
+      s.removeAllRanges(); s.addRange(r);
+      if (!ex && S.i) document.execCommand('italic');
+      if (!ex && S.u) document.execCommand('underline');
+    }, 0);
     refreshBar(); invalidate();
   }
   function styleText() {
     if (!taEl) return;
     var ta = taEl, ex = ta._ex, g = ex ? geom(ex) : null, k = g ? g.s : 1;
-    var o = ex || { ff: S.ff, b: S.b, i: S.i, u: S.u, c: S.color, fs: S.fs };
+    var o = ex || { ff: S.ff, fs: S.fs };
     var fs = o.fs * k;
-    ta.style.font = fontOf(o, fs); ta.style.lineHeight = '1.25'; ta.style.color = o.c;
-    ta.style.textDecoration = o.u ? 'underline' : 'none';
+    ta.style.font = fontOf({ ff: o.ff, b: ta._base.b, i: 0 }, fs); ta.style.lineHeight = '1.25'; ta.style.color = ta._base.c;
     if (o.bw) { ta.style.width = (o.bw * k + 12) + 'px'; ta.style.whiteSpace = 'pre-wrap'; }
-    else {
-      ctx.font = fontOf(o, fs);
-      var mw = 0; lines(ta.value).forEach(function (t) { mw = Math.max(mw, ctx.measureText(t).width); });
-      ta.style.width = Math.max(140, mw + fs + 12) + 'px'; ta.style.whiteSpace = 'pre';
-    }
-    ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px';
+    else { ta.style.width = 'max-content'; ta.style.whiteSpace = 'pre'; }
   }
   function insertSym(s) {
     if (!taEl) return;
-    var ta = taEl, a = ta.selectionStart, b = ta.selectionEnd;
-    ta.value = ta.value.slice(0, a) + s + ta.value.slice(b); ta.selectionStart = ta.selectionEnd = a + s.length;
-    ta.dispatchEvent(new Event('input')); ta.focus();
+    if (document.activeElement !== taEl) taEl.focus();
+    document.execCommand('insertText', false, s);
   }
   function endText(save) {
     if (!taEl) return;
     var ta = taEl; taEl = null;
-    var val = ta.value.replace(/\s+$/, ''), ex = ta._ex, at = ta._at;
-    if (ta.parentNode) ta.parentNode.removeChild(ta);
+    var ex = ta._ex, at = ta._at, base = ta._base, runs = Rich.parse(ta, base);
+    var val = Rich.plain(runs).replace(/\s+$/, '');
+    /* one style everywhere is stored on the box itself; only mixed styles are stored word by word */
+    var all = [].concat.apply([], runs).filter(function (r) { return r.t.trim(); }), one = all[0] || base;
+    var mixed = all.some(function (r) { return r.b !== one.b || r.i !== one.i || r.u !== one.u || r.c !== one.c; });
+    if (ta._box.parentNode) ta._box.parentNode.removeChild(ta._box);
     if (ex) delete ex._edit;
     fr = {};
     if (save) {
+      var moved = at[0] !== ta._from[0] || at[1] !== ta._from[1];
       if (ex) {
-        if (val) ex.s = val; else { objs = objs.filter(function (o) { return o !== ex; }); sel = sel.filter(function (o) { return o !== ex; }); }
+        if (val) {
+          ex.s = val; ex.b = one.b; ex.i = one.i; ex.u = one.u; ex.c = one.c;
+          if (mixed) ex.rich = runs; else delete ex.rich;
+          var g = moved ? geom(ex) : null;
+          if (g) { ex.x += (at[0] - ta._from[0]) / g.s; ex.y += (at[1] - ta._from[1]) / g.s; reanchor(ex); }
+        } else { objs = objs.filter(function (o) { return o !== ex; }); sel = sel.filter(function (o) { return o !== ex; }); }
       } else if (val) {
-        var so = { k: 'txt', x: at[0], y: at[1], s: val, fs: S.fs, c: S.color, ff: S.ff, b: S.b, i: S.i, u: S.u };
+        var so = { k: 'txt', x: at[0], y: at[1], s: val, fs: S.fs, c: one.c, ff: S.ff, b: one.b, i: one.i, u: one.u };
+        if (mixed) so.rich = runs;
         var o = fromScreen(so, anchorAt(at[0], at[1])); objs.push(o);
         if (S.tool === 'text' || S.tool === 'select') { sel = [o]; selEdge = -1; }
       }
@@ -869,18 +930,34 @@
     }
     invalidate(); refreshBar();
   }
+  /* click on written text: it opens for typing, with any tool */
+  function openText(o, at) {
+    var g = geom(o); if (!g) return;
+    var so = toScreen(o, g); sel = [o]; selEdge = -1; startText(so.x, so.y, o, at);
+  }
+  /* bring to the front or send behind the other writing */
+  function restack(front) {
+    if (!sel.length) return;
+    var rest = objs.filter(function (o) { return sel.indexOf(o) < 0; }), mine = objs.filter(function (o) { return sel.indexOf(o) >= 0; });
+    objs = front ? rest.concat(mine) : mine.concat(rest); commit(); invalidate(); refreshBar();
+  }
 
   function selTexts() { return sel.filter(function (o) { return o.k === 'txt'; }); }
   function textStyle(key, val) {
+    if (taEl && (key === 'color' || key === 'b' || key === 'i' || key === 'u')) {
+      if (key === 'color') { S.color = val; savePrefs(); }
+      Rich.command(taEl, key === 'color' ? 'c' : key, val); refreshBar(); return;
+    }
     S[key] = val; savePrefs();
-    var list = selTexts();
-    list.forEach(function (o) { o[key === 'color' ? 'c' : key] = val; });
+    var list = selTexts(), field = key === 'color' ? 'c' : key;
+    list.forEach(function (o) { o[field] = val; if (field === 'b' || field === 'i' || field === 'u' || field === 'c') restyle(o, field, val); });
     if (taEl) { styleText(); taEl.focus(); } else if (list.length) commit();
     invalidate(); refreshBar();
   }
   function textControls(b) {
     var one = selTexts()[0] || null;
     var cur = one ? { ff: one.ff || 'sys', b: one.b === 0 ? 0 : 1, i: one.i ? 1 : 0, u: one.u ? 1 : 0, fs: Math.round(one.fs) } : { ff: S.ff, b: S.b, i: S.i, u: S.u, fs: S.fs };
+    if (taEl && document.activeElement === taEl) { var on = Rich.states(); cur.b = on.b ? 1 : 0; cur.i = on.i ? 1 : 0; cur.u = on.u ? 1 : 0; }
     var r = h('div', { class: 'exp__row' });
     var ff = h('select', { class: 'exp__select exp__select--font', 'data-act': 'ff', 'aria-label': 'Font style' });
     FONTS.forEach(function (f) { var o = h('option', { value: f[0], text: f[1] }); o.style.fontFamily = f[2]; if (f[0] === cur.ff) o.selected = true; ff.appendChild(o); });
@@ -888,7 +965,10 @@
     (FSIZES.indexOf(cur.fs) < 0 ? FSIZES.concat([cur.fs]).sort(function (x, y) { return x - y; }) : FSIZES).forEach(function (f) { var o = h('option', { value: String(f), text: f + ' px' }); if (f === cur.fs) o.selected = true; fz.appendChild(o); });
     r.appendChild(ff); r.appendChild(fz);
     [['b', 'B', 'Bold'], ['i', 'I', 'Italic'], ['u', 'U', 'Underline']].forEach(function (x) {
-      r.appendChild(h('button', { type: 'button', class: 'exp__fb exp__fb--' + x[0] + (cur[x[0]] ? ' is-on' : ''), 'data-act': 'st-' + x[0], text: x[1], title: x[2], 'aria-label': x[2], 'aria-pressed': cur[x[0]] ? 'true' : 'false' }));
+      var label = x[2] + (Rich.isPC ? ' (' + Rich.key(x[0]) + ')' : '');
+      var bt = h('button', { type: 'button', class: 'exp__fb exp__fb--' + x[0] + (cur[x[0]] ? ' is-on' : ''), 'data-act': 'st-' + x[0], text: x[1], title: label, 'aria-label': x[2], 'aria-pressed': cur[x[0]] ? 'true' : 'false' });
+      if (Rich.isPC) bt.appendChild(h('kbd', { text: Rich.key(x[0]) }));
+      r.appendChild(bt);
     });
     b.appendChild(r);
   }
@@ -1119,13 +1199,15 @@
         var tr = h('div', { class: 'exp__row' });
         tr.appendChild(h('button', { type: 'button', class: 'exp__txtbtn', 'data-act': 'edit', text: 'Edit words' }));
         tr.appendChild(h('button', { type: 'button', class: 'exp__txtbtn', 'data-act': 'dup', text: 'Duplicate' }));
+        tr.appendChild(h('button', { type: 'button', class: 'exp__txtbtn', 'data-act': 'front', text: 'To front' }));
+        tr.appendChild(h('button', { type: 'button', class: 'exp__txtbtn', 'data-act': 'back', text: 'To back' }));
         tr.appendChild(h('button', { type: 'button', class: 'exp__txtbtn exp__txtbtn--bad', 'data-act': 'del', text: 'Delete' }));
         b.appendChild(tr);
       }
       var sy = h('div', { class: 'exp__syms' });
       SYMS.forEach(function (s) { sy.appendChild(h('button', { type: 'button', class: 'exp__sym', 'data-act': 'sym', 'data-v': s, text: s, 'aria-label': 'Insert ' + s })); });
       b.appendChild(sy);
-      b.appendChild(h('p', { class: 'exp__hint', text: 'Click, type, press Enter. Drag text to move it, the round handle to resize, the side handle to change box width.' }));
+      b.appendChild(h('p', { class: 'exp__hint', text: 'Click and type; Enter saves, Shift+Enter makes a new line. Click written text to edit it. Drag ✥ or the text to move, the round handle to resize, the side handle for width.' }));
     } else if (t === 'select') {
       if (!sel.length) { b.appendChild(h('p', { class: 'exp__hint', text: 'Click writing, a shape or text to select it. Drag to move it. Drag on empty space to select many. For a shape, click one side to change only that side.' })); return; }
       b.appendChild(h('p', { class: 'exp__sel', text: describeSel() }));
@@ -1142,6 +1224,8 @@
       var ar = h('div', { class: 'exp__row' });
       ar.appendChild(h('button', { type: 'button', class: 'exp__txtbtn', 'data-act': 'dup', text: 'Duplicate' }));
       ar.appendChild(h('button', { type: 'button', class: 'exp__txtbtn', 'data-act': 'copy', text: 'Copy' }));
+      ar.appendChild(h('button', { type: 'button', class: 'exp__txtbtn', 'data-act': 'front', text: 'To front' }));
+      ar.appendChild(h('button', { type: 'button', class: 'exp__txtbtn', 'data-act': 'back', text: 'To back' }));
       ar.appendChild(h('button', { type: 'button', class: 'exp__txtbtn exp__txtbtn--bad', 'data-act': 'del', text: 'Delete' }));
       b.appendChild(ar);
     }
@@ -1180,6 +1264,8 @@
       case 'sw': applyWidth(parseFloat(v)); commit(); invalidate(); refreshBar(); break;
             case 'scope-side': S.scope = 'side'; savePrefs(); refreshBar(); break;
       case 'scope-whole': S.scope = 'whole'; savePrefs(); refreshBar(); break;
+      case 'front': restack(true); break;
+      case 'back': restack(false); break;
       case 'dup': duplicateSel(); break;
       case 'del': removeSel(); break;
       case 'undo': undo(); break;
@@ -1338,7 +1424,7 @@
   /* ---------------------------------------------------------------- keys */
   function onKey(e) {
     if (!S.open || boardOpen()) return;
-    if (e.target.closest && e.target.closest('textarea,input,select')) return;
+    if (e.target.closest && e.target.closest('textarea,input,select,[contenteditable="true"]')) return;
     var k = e.key, mod = e.ctrlKey || e.metaKey;
     if (mod && !e.shiftKey && k.toLowerCase() === 'z') { e.preventDefault(); undo(); }
     else if (mod && (k.toLowerCase() === 'y' || (e.shiftKey && k.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }
@@ -1381,6 +1467,12 @@
     cv.addEventListener('dblclick', onDbl);
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     document.addEventListener('keydown', onKey);
+    document.addEventListener('click', function (e) {
+      if (!ready || S.hidden || taEl || S.tool !== 'hand' || boardOpen() || root.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('button,a,input,select,textarea,summary,label,[contenteditable],#notes,#side,.pd-back')) return;
+      var hit = pick(e.clientX, e.clientY, false);
+      if (hit && hit.it.o.k === 'txt') { e.preventDefault(); e.stopPropagation(); openText(hit.it.o, [e.clientX, e.clientY]); }
+    }, true);
     window.addEventListener('message', function (e) {
       if (boardFrame && e.origin === window.location.origin && e.source === boardFrame.contentWindow && e.data && e.data.type === 'wha-board-back') closeBoard();
     });

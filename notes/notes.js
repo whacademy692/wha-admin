@@ -2,21 +2,48 @@
    No student data, no network calls except these two local files. */
 (function () {
   'use strict';
-  var CHAPTERS = [{ n: 1, key: 'c11m-ch1', title: 'Complex Numbers' }, { n: 2, key: 'c11m-ch2', title: 'Matrices' }];
+  var CHAPTERS = [
+    { n: 1, key: 'c11m-ch1', title: 'Complex Numbers', about: 'Argand plane, polar form, equations', sign: 'z = x + iy' },
+    { n: 2, key: 'c11m-ch2', title: 'Matrices and Determinants', about: 'Determinants, rank, inverse, linear systems', sign: '|A| ≠ 0' }];
   var $ = function (id) { return document.getElementById(id); };
   var main = $('main-content'), side = $('side'), data = null, anims = null, cur = -1;
   /* the chapter is in the address (?c=2), so the pen's ink, which is keyed by address, never mixes between chapters */
   var asked = +new URLSearchParams(location.search).get('c'), chapter = CHAPTERS.filter(function (c) { return c.n === asked; })[0];
   function get(k, d) { try { var v = localStorage.getItem('wha:tn:' + k); return v === null ? d : v; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem('wha:tn:' + k, v); } catch (e) { /* private mode */ } }
-  if (!chapter) {                                     /* opened from the dashboard: go back to the chapter used last */
-    var last = +get('chapter', 1);
-    if (!location.search && !location.hash && last > 1 && CHAPTERS[last - 1]) { location.replace('?c=' + last); return; }
-    chapter = CHAPTERS[0];
-  }
+  /* opened without a chapter (the dashboard tab): chapter cards first */
+  var home = !location.search && !location.hash;
+  if (!chapter) chapter = CHAPTERS[0];
   var chap = chapter.key;
-  set('chapter', chapter.n);
   window.WHAChapter = chapter;
+
+  /* Unit 1 keeps its old address (its pen writing is saved against it); the #page tells it apart from the cards */
+  function hrefOf(c) { return c.n > 1 ? 'index.html?c=' + c.n : 'index.html#' + get('page:' + c.key, 'exam'); }
+  function chapterLinks() {
+    var list = $('chaplist');
+    var all = document.createElement('a'); all.href = 'index.html'; all.className = 'all'; all.textContent = 'All chapters'; list.appendChild(all);
+    if (home) all.setAttribute('aria-current', 'true');
+    CHAPTERS.forEach(function (c) {
+      var a = document.createElement('a'); a.href = hrefOf(c);
+      var s = document.createElement('small'); s.textContent = 'Unit ' + c.n; a.appendChild(s); a.appendChild(document.createTextNode(c.title));
+      if (!home && c.key === chap) a.setAttribute('aria-current', 'true');
+      list.appendChild(a);
+    });
+  }
+  function cards() {
+    var last = +get('chapter', 0), box = document.createElement('section'); box.className = 'home';
+    var h = document.createElement('h1'); h.textContent = 'Choose a chapter'; box.appendChild(h);
+    var p = document.createElement('p'); p.textContent = 'Class 11 Maths · FBISE'; box.appendChild(p);
+    var grid = document.createElement('div'); grid.className = 'chapgrid'; box.appendChild(grid);
+    CHAPTERS.forEach(function (c) {
+      var a = document.createElement('a'); a.className = 'chapcard c' + ((c.n - 1) % 6 + 1); a.href = hrefOf(c);
+      [['small', 'Unit ' + c.n + (c.n === last ? ' · last opened' : '')], ['em', c.sign], ['b', c.title], ['span', c.about]].forEach(function (x) {
+        var e = document.createElement(x[0]); e.textContent = x[1]; a.appendChild(e);
+      });
+      grid.appendChild(a);
+    });
+    main.textContent = ''; main.appendChild(box);
+  }
 
   /* \( \) and \[ \] inside our own built content */
   function typeset(root) {
@@ -44,8 +71,20 @@
     host.appendChild(d); return d;
   }
   function wide(d, max) { var k = d.querySelector('.katex-html'); return k && k.getBoundingClientRect().width > max + 1; }
+  /* One line for every matrix entry; the two-line form from the data is used only when the screen is too narrow for that. */
   function fitStep(el, max) {
-    var L = window.WHAMath.layout(el.getAttribute('data-src'), el.getAttribute('data-title'));
+    var src = el.getAttribute('data-src'), one = window.WHAMath.columns(src);
+    var best = attempt(el, one, max);
+    var split = false;
+    if (best.scale < 0.72 && one !== src) { var two = attempt(el, window.WHAMath.tidy(src), max); if (two.scale > best.scale) { best = two; split = true; } }
+    el.style.fontSize = best.scale < 1 ? Math.max(0.6, best.scale) + 'em' : '';
+    el.classList.toggle('over', best.scale < 0.6);          /* still too wide: this one line can be swiped */
+    el.textContent = '';
+    if (best.out) best.out.forEach(function (s) { tex(el, s); }); else { el.textContent = src; typeset(el); }
+    return split ? 0 : best.scale;
+  }
+  function attempt(el, src, max) {
+    var L = window.WHAMath.layout(src, el.getAttribute('data-title'));
     var probe = el.ownerDocument.createElement('div'); probe.className = 'math probe'; el.parentNode.parentNode.parentNode.appendChild(probe);
     var out = [], scale = 1;
     function ratio(src) {                              /* how much wider than the box this line is (1 = fits) */
@@ -72,10 +111,8 @@
     else if (L.single && ok(L.merged[0])) out = L.merged;
     else (L.single ? L.parts : L.merged).forEach(function (m, i) { out.push(line(m, L.original[i])); });
     if (out) out.forEach(function (q) { var x = ratio(q); if (x > 1) scale = Math.min(scale, 0.98 / x); });
-    el.style.fontSize = scale < 1 ? Math.max(0.6, scale) + 'em' : '';
     probe.parentNode.removeChild(probe);
-    el.textContent = '';
-    if (out) out.forEach(function (s) { tex(el, s); }); else { el.textContent = el.getAttribute('data-src'); typeset(el); }
+    return { out: out, scale: scale };
   }
   window.WHAFitStep = fitStep;
   var fitted = 0;
@@ -88,7 +125,12 @@
       var ol = art.querySelector('.steps'); if (!ol) return;
       var max = ol.clientWidth - parseFloat(getComputedStyle(ol).paddingLeft) - 4;
       if (document.body.classList.contains('has-refs') && !document.body.classList.contains('notes-open')) max -= 276;
-      Array.prototype.forEach.call(ol.querySelectorAll('.math[data-src]'), function (m) { fitStep(m, max); });
+      Array.prototype.forEach.call(ol.querySelectorAll('.math[data-src]'), function (m) {
+        var li = m.parentNode, side = document.body.classList.contains('has-refs') && !document.body.classList.contains('notes-open');
+        var wide = side && !li.querySelector('.refs');       // no side box: the line may use the full width
+        li.classList.toggle('wide', wide);
+        if (fitStep(m, wide ? max + 276 : max) < 0.85 && side && !wide) { li.classList.add('wide'); fitStep(m, max + 276); }   // the side box moves below
+      });
     });
   }
   var refit = 0;
@@ -109,12 +151,12 @@
     typeset(main);
     fitAll(true);
     if (window.WHAViz) window.WHAViz();
-    Array.prototype.forEach.call(side.querySelectorAll('button'), function (b, k) { b.setAttribute('aria-current', k === i ? 'page' : 'false'); });
+    Array.prototype.forEach.call($('pgs').querySelectorAll('button'), function (b, k) { b.setAttribute('aria-current', k === i ? 'page' : 'false'); });
     $('prev').disabled = i === 0; $('next').disabled = i === data.pages.length - 1;
     set('page:' + chap, p.id);
     closeSide(); window.scrollTo(0, 0);
   }
-  function closeSide() { if (window.innerWidth < 1100) document.body.classList.remove('side-open'); }
+  function closeSide() { if (window.innerWidth < 1100) sidebar(false); }
 
   function stepQ(art, all) {
     var hidden = art.querySelectorAll('li.step[hidden]'), list = art.querySelectorAll('li.step'), b = art.querySelector('[data-next]'), a = art.querySelector('[data-all]');
@@ -172,7 +214,21 @@
     var d = document.documentElement;
     if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen();
   });
-  $('menu').addEventListener('click', function () { document.body.classList.toggle('side-open'); });
+  /* the sidebar: the same button, inside it, hides and brings it back */
+  function sidebar(open) { document.body.classList.toggle('side-open', open); $('collapse').setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  function chapList(open) { $('chaplist').hidden = !open; $('chaps').setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  function toggle() {
+    var open = !document.body.classList.contains('side-open');
+    sidebar(open); if (window.innerWidth >= 1100) set('side', open ? '1' : '0');
+    window.dispatchEvent(new Event('resize'));
+  }
+  $('menu').addEventListener('click', toggle);
+  $('collapse').addEventListener('click', toggle);
+  $('chaps').addEventListener('click', function () {
+    var was = !$('chaplist').hidden && document.body.classList.contains('side-open');
+    if (!document.body.classList.contains('side-open')) sidebar(true);
+    chapList(!was);
+  });
   $('prev').addEventListener('click', function () { show(cur - 1); });
   $('next').addEventListener('click', function () { show(cur + 1); });
 
@@ -186,27 +242,28 @@
   if (document.fonts) document.fonts.ready.then(function () { if (data) fitAll(true); });
 
   zoom(0);
-  if (window.innerWidth >= 1100) document.body.classList.add('side-open');
+  chapterLinks();
+  if (home) {
+    document.body.classList.add('athome'); chapList(true);
+    sidebar(window.innerWidth >= 1100 && get('side', '1') === '1');
+    $('ttl').textContent = 'Teacher Notes'; cards(); return;
+  }
+  set('chapter', chapter.n);
+  sidebar(window.innerWidth >= 1100 && get('side', '1') === '1');
+  $('ttl').textContent = 'Class 11 Maths · Unit ' + chapter.n + ': ' + chapter.title;
   fetch('data/' + chap + '.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
     data = j;
     $('ttl').textContent = 'Class 11 Maths · Unit ' + j.chapter + ': ' + j.title;
-    var units = document.createElement('div'); units.className = 'units';
-    CHAPTERS.forEach(function (c) {
-      var a = document.createElement('a'); a.href = 'index.html' + (c.n > 1 ? '?c=' + c.n : '');          /* Unit 1 keeps its old address */
-      a.addEventListener('click', function () { set('chapter', c.n); });
-      var s = document.createElement('small'); s.textContent = 'Unit ' + c.n; a.appendChild(s); a.appendChild(document.createTextNode(c.title));
-      if (c.n === chapter.n) a.setAttribute('aria-current', 'true');
-      units.appendChild(a);
-    });
-    side.appendChild(units);
     j.pages.forEach(function (p, i) {
       var b = document.createElement('button'); b.type = 'button';
       var s = document.createElement('small'); s.textContent = p.tag; b.appendChild(s); b.appendChild(document.createTextNode(p.title));
       b.addEventListener('click', function () { show(i); });
-      side.appendChild(b);
+      $('pgs').appendChild(b);
     });
     var want = location.hash.slice(1) || get('page:' + chap, '');
     var at = j.pages.findIndex(function (p) { return p.id === want; });
     show(at < 0 ? 0 : at, true);
+    /* the other chapters are fetched quietly now, so switching to one later is immediate */
+    setTimeout(function () { CHAPTERS.forEach(function (c) { if (c.key !== chap) fetch('data/' + c.key + '.json').catch(function () {}); }); }, 2500);
   }).catch(function (e) { main.textContent = 'Could not load the notes: ' + e.message; });
 })();

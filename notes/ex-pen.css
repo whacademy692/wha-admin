@@ -55,11 +55,17 @@
   background: linear-gradient(135deg, #4338ca, #7c3aed); border: 0; border-radius: 999px; box-shadow: 0 10px 28px rgba(67, 56, 202, .5);
 }
 .exp__fab:hover { filter: brightness(1.08); }
+.exp__tbox { position: fixed; z-index: 9004; }
 .exp__ta {
-  position: fixed; z-index: 9004; margin: 0; padding: 2px 4px; min-width: 140px; resize: none; overflow: hidden;
+  display: block; margin: 0; padding: 2px 4px; min-width: 140px; min-height: 1.25em; max-width: 90vw; overflow-wrap: break-word;
   font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; font-weight: 600; line-height: 1.25;
-  background: rgba(255, 255, 255, .92); border: 2px dashed #4f46e5; border-radius: 6px; outline: none;
+  background: rgba(255, 255, 255, .92); border: 2px dashed #4f46e5; border-radius: 6px; outline: none; cursor: text;
 }
+.exp__tgrip {
+  position: absolute; left: -14px; top: -14px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; padding: 0;
+  background: #4f46e5; color: #fff; font: 700 14px/1 system-ui, sans-serif; cursor: move; touch-action: none;
+}
+.exp__fb kbd { display: block; font: 600 9px/1.2 system-ui, sans-serif; font-style: normal; text-decoration: none; opacity: .65; }
 @media (max-width: 600px) {
   .exp__bar { left: 6px !important; right: 6px; width: auto; max-height: 70vh; }
   .exp__fab { right: 10px; bottom: 76px; }

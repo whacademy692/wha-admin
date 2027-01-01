@@ -41,6 +41,7 @@
     'body main#main-content{margin:0!important;padding:0!important;max-width:none!important}' +
     '#pdfbox{display:flow-root;padding:2px 4px}#pdfbox .sheet{display:block!important}#pdfbox .sheetfoot{display:none!important}' +
     '#pdfbox .card,#pdfbox .ex-q{box-shadow:none;margin-bottom:12px}#pdfbox .ex-q,#pdfbox .card{padding-top:14px;padding-bottom:14px}#pdfbox article.ex-q[id^=sc]{padding-top:0}' +
+    '#pdfbox table.squeeze td,#pdfbox table.squeeze th{padding-top:1px;padding-bottom:1px;line-height:1.35}' +
     '#pdfbox .hero{padding:18px 24px;margin-bottom:12px}#pdfbox .ex-head{margin:4px 0 10px}' +
     '#pdfbox .gfig svg,#pdfbox .lab svg,#pdfbox .terms svg,#pdfbox svg.figsvg,#pdfbox .viz-svg{max-width:430px!important;margin-left:auto;margin-right:auto}' +
     '#pdfbox .viz button:not(.mx-btn),#pdfbox .viz select,#pdfbox .viz input{display:none!important}' +   /* .mx-btn holds the entries of a product */
@@ -70,7 +71,8 @@
   function settle(doc) {
     var imgs = Array.prototype.slice.call(doc.images);
     return Promise.all(imgs.map(function (i) { return i.complete ? null : new Promise(function (r) { i.onload = i.onerror = r; }); }))
-      .then(function () { return doc.fonts ? doc.fonts.ready : null; })
+      /* every font is loaded before anything is measured: "ready" alone can answer too early, then cuts land inside a line */
+      .then(function () { return doc.fonts ? Promise.all(Array.from(doc.fonts).map(function (f) { return f.load().catch(function () {}); })).then(function () { return doc.fonts.ready; }) : null; })
       .then(function () { return new Promise(function (r) { setTimeout(r, 60); }); });
   }
 
@@ -102,9 +104,19 @@
     return settle(d).then(function () {
       each('ol.steps', function (ol) {
         var cs = d.defaultView.getComputedStyle(ol), max = ol.clientWidth - parseFloat(cs.paddingLeft) - 4 - 276;
-        Array.prototype.forEach.call(ol.querySelectorAll('li.step:not([hidden]) .math[data-src]'), function (m) { window.WHAFitStep(m, max); });
+        Array.prototype.forEach.call(ol.querySelectorAll('li.step:not([hidden]) .math[data-src]'), function (m) {
+          var li = m.closest('li.step'), wide = !li.querySelector('.refs');
+          li.classList.toggle('wide', wide);
+          var r = window.WHAFitStep(m, wide ? max + 276 : max);
+          if (r < 0.85 && !wide) { li.classList.add('wide'); window.WHAFitStep(m, max + 276); }
+        });
       });
       window.WHAFit(box);
+      each('table', function (t) {
+        var q = t.closest('.qa-item,.card'); if (!q) return;
+        var h = t.getBoundingClientRect().bottom - q.getBoundingClientRect().top;
+        if (h > ROOM && h < ROOM * 1.15) t.classList.add('squeeze');
+      });
       return settle(d).then(function () {
         var h = box.getBoundingClientRect().height;
         var over = h % ROOM;                       /* only a little would spill onto the last page */
@@ -133,7 +145,33 @@
     /* a heading takes the first lines under it along */
     Array.prototype.forEach.call(box.querySelectorAll('h2,h3,h4,h5,dt,.ex-head,.q header,.qtext'), function (h) { push(keeps, h.getBoundingClientRect(), 60); });
     Array.prototype.forEach.call(box.querySelectorAll(KEEP), function (e) { var r = e.getBoundingClientRect(); if (r.height <= ROOM) push(keeps, r); });
+    /* a table that opens an answer goes with its question, and with at least its first row */
+    Array.prototype.forEach.call(box.querySelectorAll('table'), function (t) {
+      var q = t.closest('.qa-item,.card') || t, rows = t.rows, a = q.getBoundingClientRect(), b = (rows[1] || rows[0]);
+      if (b) { var end = b.getBoundingClientRect().bottom; var all = t.getBoundingClientRect().bottom; if (all - a.top <= ROOM) keeps.push([a.top - top, all - top]); else if (end - a.top < ROOM * 0.5) keeps.push([a.top - top, end - top]); }
+    });
+    /* the closing "Answer" step never goes alone to a new page: the step before it goes with it */
+    Array.prototype.forEach.call(box.querySelectorAll('ol, ul'), function (l) {
+      var li = l.querySelectorAll(':scope > li.step'); if (li.length < 2) return;
+      var prev = li[li.length - 2], maths = prev.querySelectorAll('.math'), from = maths.length ? maths[maths.length - 1] : prev;
+      var a = from.getBoundingClientRect(), b = li[li.length - 1].getBoundingClientRect();
+      if (b.bottom - a.top <= ROOM * 0.8) keeps.push([a.top - top, b.bottom - top]);
+    });
     return { atoms: atoms, keeps: keeps };
+  }
+
+  /* second check, on the drawn picture itself: a cut must run through plain background (borders going down are fine),
+     never through letters, a number or a line of a table. If it does, it moves up to the nearest clean place. */
+  function cleanCut(img, x, y, w, floor) {
+    var up = 160, band = 5, c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = up + band;
+    var g = c.getContext('2d', { willReadFrequently: true }), y0 = Math.max(0, Math.floor(y) - up);
+    g.drawImage(img, x, y0, c.width, c.height, 0, 0, c.width, c.height);
+    var d = g.getImageData(0, 0, c.width, c.height).data, W4 = c.width * 4;
+    function same(a, b) { for (var i = 0; i < W4; i += 4) if (Math.abs(d[a * W4 + i] - d[b * W4 + i]) + Math.abs(d[a * W4 + i + 1] - d[b * W4 + i + 1]) + Math.abs(d[a * W4 + i + 2] - d[b * W4 + i + 2]) > 24) return false; return true; }
+    for (var k = Math.floor(y) - y0; k >= 2 && y0 + k > floor; k--) {
+      if (same(k, k - 2) && same(k, k - 1) && same(k, k + 1) && same(k, k + 2)) return y0 + k;
+    }
+    return y;
   }
   function freeAt(y, spans) {                      /* the lowest place at or above y that cuts through nothing */
     for (var guard = 0; guard < 2000; guard++) {
@@ -144,10 +182,11 @@
     }
     return y;
   }
+  var FIT = 1.08;   /* a last piece only a little longer than a page is drawn slightly smaller instead of spilling a line or two */
   function cutsFor(total, spans) {
     var cuts = [0], from = 0, all = spans.atoms.concat(spans.keeps);
     var end = 0; spans.atoms.forEach(function (s) { end = Math.max(end, s[1]); });
-    while (total - from > ROOM && end > from + ROOM && cuts.length < 60) {   /* empty padding never gets its own page */
+    while (total - from > ROOM * FIT && end > from + ROOM && cuts.length < 60) {   /* empty padding never gets its own page */
       var lim = from + ROOM, y = freeAt(lim, all);
       if (y < from + ROOM * 0.15) y = freeAt(lim, spans.atoms);
       if (y <= from + 20) y = lim;
@@ -180,25 +219,12 @@
   }
 
   /* ---------- side notes: the same paper as on screen ---------- */
-  function wrap(g, text, width) {
-    var out = [];
-    String(text).split('\n').forEach(function (par) {
-      var line = '';
-      par.split(/(\s+)/).forEach(function (word) {
-        while (g.measureText(word).width > width && word.length > 1) {
-          var k = word.length - 1; while (k > 1 && g.measureText(word.slice(0, k)).width > width) k--;
-          if (line.trim()) out.push(line); out.push(word.slice(0, k)); line = ''; word = word.slice(k);
-        }
-        if (g.measureText(line + word).width > width && line.trim()) { out.push(line); line = word.trim() ? word : ''; } else line += word;
-      });
-      out.push(line);
-    });
-    return out;
-  }
+  function noteFont(r) { return (r.i ? 'italic ' : '') + (r.b ? '700 ' : '500 ') + '18px ' + FONT; }
   function notesPaper(sheet, o) {
     var nw = Math.max(300, Math.min(520, sheet.width)), s = PANEL / nw, lh = sheet.lineHeight;
-    var g = document.createElement('canvas').getContext('2d'); g.font = '500 18px ' + FONT;
-    var text = o.side && sheet.text ? wrap(g, sheet.text, nw - 30) : [];
+    var g = document.createElement('canvas').getContext('2d');
+    var runs = (sheet.runs || []).slice(); while (runs.length && !runs[runs.length - 1].some(function (r) { return r.t.trim(); })) runs.pop();
+    var text = o.side && sheet.text ? window.WHARich.wrap(g, runs, nw - 30, noteFont) : [];
     var ink = o.ink ? sheet.strokes : [];
     var bottom = Math.max(text.length * lh + 14, window.WHAInk.bottom(ink, nw));
     var perPage = Math.floor((ROOM / s - 14) / lh) * lh;
@@ -218,12 +244,13 @@
     g.translate(0, -from);
     g.fillStyle = '#0f172a'; g.font = '500 18px ' + FONT; g.textBaseline = 'alphabetic';
     var base = top + p.lh / 2 + 6;
-    p.text.forEach(function (t, i) { g.fillText(t, 16, base + i * p.lh); });
+    window.WHARich.draw(g, p.text, 16, base, p.lh, noteFont, [3, 1.6]);
     window.WHAInk.paint(g, p.ink, p.nw);
     g.restore();
   }
 
   /* ---------- page heading ---------- */
+  var logo = new Image(); logo.src = '../assets/logo-mark.webp';
   function clip(g, text, width) {
     if (g.measureText(text).width <= width) return text;
     while (text.length > 1 && g.measureText(text + '…').width > width) text = text.slice(0, -1);
@@ -232,8 +259,10 @@
   function heading(g, title, right) {
     var y = HEAD / 2 + 2;
     g.textBaseline = 'middle'; g.textAlign = 'left';
+    var lw = 0;
+    if (logo.complete && logo.naturalWidth) { lw = 36; var lh = lw * logo.naturalHeight / logo.naturalWidth; g.drawImage(logo, M, y - lh / 2 - 1, lw, lh); lw += 8; }
     g.fillStyle = '#0f172a'; g.font = '800 18px Montserrat, ' + FONT;
-    g.fillText('W.H. Academy', M, y); var used = g.measureText('W.H. Academy').width;
+    g.fillText('W.H. Academy', M + lw, y); var used = lw + g.measureText('W.H. Academy').width;
     g.font = '600 15px ' + FONT; g.textAlign = 'right'; g.fillStyle = '#334155';
     g.fillText(right, W - M, y); var rw = g.measureText(right).width;
     g.textAlign = 'left';
@@ -275,15 +304,21 @@
   function build(o) {
     var out = [], bg = getComputedStyle(document.body).backgroundColor, frame = null, full = null;
     if (!bg || /rgba\([^)]*,\s*0\)$/.test(bg) || bg === 'transparent') bg = '#f4f6ff';
-    var fonts = document.fonts ? Promise.all(['500 18px Poppins', '600 15px Poppins', '800 18px Montserrat'].map(function (f) { return document.fonts.load(f); })) : null;
+    var fonts = document.fonts ? Promise.all(['500 18px Poppins', '700 18px Poppins', 'italic 500 18px Poppins', 'italic 700 18px Poppins', '600 15px Poppins', '800 18px Montserrat'].map(function (f) { return document.fonts.load(f); })) : null;
     function one(css, sheet) {
       var p = notesPaper(sheet, o), side = p.any, width = side ? CW_NOTES : CW_PLAIN;
       return prepare(frame, sheet, width, o).then(function () {
         var box = frame.box, br = box.getBoundingClientRect(), total = Math.ceil(br.height);
-        var cuts = cutsFor(total, spansOf(box));
+        var spans = spansOf(box), cuts = cutsFor(total, spans);
         var ink = o.ink && window.WHAExPen && window.WHAExPen.inkIn ? window.WHAExPen.inkIn(function (id) { return frame.doc.getElementById(id); }) : [];
         var left = br.left, top = br.top;
         return picture(frame, css, Math.max(H, total + 40)).then(function (img) {
+          for (var q = 1; q < cuts.length - 1; q++) cuts[q] = cleanCut(img, Math.max(0, left), top + cuts[q], width, top + cuts[q - 1] + 40) - top;
+          for (var q2 = cuts.length - 1; q2 > 0; q2--) while (cuts[q2] - cuts[q2 - 1] > ROOM * FIT) cuts.splice(q2, 0, cleanCut(img, Math.max(0, left), top + cuts[q2 - 1] + ROOM, width, top + cuts[q2 - 1] + 40) - top);
+          /* a slice with nothing on it (only the bottom padding of a card) is not a page */
+          for (var k = cuts.length - 2; k >= 0 && cuts.length > 2; k--) {
+            if (!spans.atoms.some(function (s) { return s[1] > cuts[k] + 2 && s[0] < cuts[k + 1] - 2; })) cuts.splice(k + 1, 1);
+          }
           var content = cuts.length - 1, count = Math.max(content, side ? p.parts : 0);
           for (var i = 0; i < count; i++) {
             var c = document.createElement('canvas'); c.width = Math.round(W * SCALE); c.height = Math.round(H * SCALE);
@@ -293,7 +328,8 @@
             heading(g, o.title, 'Page ' + sheet.number + ' of ' + sheet.total + (i ? ' (continued)' : ''));
             if (i < content) {
               var from = cuts[i], len = cuts[i + 1] - from, x = side ? M : (W - width) / 2;
-              g.save(); g.translate(x, HEAD + 4); g.beginPath(); g.rect(-4, 0, width + 8, Math.min(len, ROOM)); g.clip();
+              var small = len > ROOM ? ROOM / len : 1;
+              g.save(); g.translate(x + width * (1 - small) / 2, HEAD + 4); g.scale(small, small); g.beginPath(); g.rect(-4, 0, width + 8, len); g.clip();
               g.translate(-left, -top - from); g.drawImage(img, 0, 0);
               ink.forEach(function (it) { it.draw(g); });
               g.restore();
@@ -390,6 +426,10 @@
     var msg = el('p', 'pd-msg'); msg.setAttribute('role', 'status'); box.appendChild(msg);
     var go = el('button', 'btn pd-go', '⬇ Download'); go.type = 'button'; box.appendChild(go);
     dlg.appendChild(box); document.body.appendChild(dlg);
+    /* a press outside the box closes it */
+    var outside = false;
+    dlg.addEventListener('pointerdown', function (e) { outside = e.target === dlg; });
+    dlg.addEventListener('click', function (e) { if (outside && e.target === dlg) close(); });
 
     function value(n) { return box.querySelector('input[name="' + n + '"]:checked').value; }
     function pickOn() { box.querySelector('input[value="pick"]').checked = true; }

@@ -72,7 +72,9 @@
   }
   function keyOf(nodes) {
     for (var i = 0; i < nodes.length; i++) { var n = nodes[i]; if (n.id) return n.id; }
-    return (nodes[0].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    var c = nodes[0].cloneNode(true);                  /* class questions were renumbered: the key keeps the old numbers */
+    Array.prototype.forEach.call(c.querySelectorAll('span[data-n]'), function (s) { var t = s.firstChild; if (t && t.nodeType === 3) t.nodeValue = t.nodeValue.replace(/^\d+\./, s.getAttribute('data-n') + '.'); });
+    return (c.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   }
   function makeSheet(parent, nodes) {
     var d = el('div', 'sheet'); parent.insertBefore(d, nodes[0]); nodes.forEach(function (n) { d.appendChild(n); });
@@ -131,7 +133,7 @@
   $('pprev').addEventListener('click', function () { window.scrollTo(0, 0); show(cur - 1); });
   $('pnext').addEventListener('click', function () { window.scrollTo(0, 0); show(cur + 1); });
   document.addEventListener('keydown', function (e) {
-    if (!body.classList.contains('paged') || (e.target.closest && e.target.closest('input,textarea,select'))) return;
+    if (!body.classList.contains('paged') || (e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]'))) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); window.scrollTo(0, 0); show(cur + 1); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); window.scrollTo(0, 0); show(cur - 1); }
   });
@@ -142,7 +144,7 @@
     return pages.filter(function (p) { return !within || within.contains(p); }).map(function (p) {
       var id = lec + '|' + p.getAttribute('data-key'), ink = [];
       try { ink = JSON.parse(get('ink:' + id, '[]')); } catch (e) { ink = []; }
-      return { el: p, number: pages.indexOf(p) + 1, total: pages.length, text: get('note:' + id, '').replace(/\s+$/, ''), strokes: ink, width: +get('nw', 360), lineHeight: linesOn() ? 36 : 28.8 };
+      return { el: p, number: pages.indexOf(p) + 1, total: pages.length, text: get('note:' + id, '').replace(/\s+$/, ''), runs: noteRuns(id), strokes: ink, width: +get('nw', 360), lineHeight: linesOn() ? 36 : 28.8 };
     });
   };
   /* a working line that is still wider than its box gets smaller letters: never a sideways scroll bar */
@@ -183,8 +185,6 @@
     if (!hero) return;
     var tag = hero.querySelector('span'), h1 = hero.querySelector('h1');
     heroText = (tag ? tag.textContent.split('·')[0].trim() + ' · ' : '') + (h1 ? h1.textContent : '');
-    var mark = el('img', 'wmark'); mark.src = '../assets/logo-mark.webp'; mark.alt = ''; hero.appendChild(mark);
-    hero.appendChild(el('div', 'academy', 'W.H. Academy'));
     var dl = btn('jump pdf', '⬇ Download PDF', lecturePdf);
     hero.appendChild(dl);
     jumps(hero);
@@ -263,11 +263,24 @@
     wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
   }
   document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && lastGraph && !(e.target.closest && e.target.closest('input,textarea'))) { e.preventDefault(); e.stopImmediatePropagation(); lastGraph.undo(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && lastGraph && !(e.target.closest && e.target.closest('input,textarea,[contenteditable="true"]'))) { e.preventDefault(); e.stopImmediatePropagation(); lastGraph.undo(); }
   }, true);
 
   /* ---------- side notes ---------- */
   var panel = $('notes'), pad = $('pad'), cv = $('draw'), drawOn = false, current = null, saved = [];
+  var Rich = window.WHARich, BASE = { b: 0, i: 0, u: 0, c: '#0f172a' };
+  /* "note:" stays plain text as before; "noteh:" adds colour and bold/italic/underline on top of the same words */
+  function noteRuns(id) {
+    var text = get('note:' + id, '');
+    try { var r = JSON.parse(get('noteh:' + id, '')); if (r && Rich.plain(r) === text) return r; } catch (e) { /* older note: plain */ }
+    return Rich.fromPlain(text, BASE);
+  }
+  function saveNote() {
+    var runs = Rich.parse(pad, BASE), text = Rich.plain(runs);
+    set('note:' + current, text); set('noteh:' + current, Rich.isPlain(runs, BASE) ? '' : JSON.stringify(runs));
+    pad.classList.toggle('empty', !text);
+  }
+  function showNote(id) { Rich.fill(pad, noteRuns(id), BASE); pad.classList.toggle('empty', !get('note:' + id, '')); }
   /* A stroke is either the old form [x,y,x,y...] (blue, drawn on a 360-wide sheet, kept exactly as it was)
      or {p:[x,y,...], c:colour, w:width} in screen pixels, so that writing stays on the ruled lines. */
   var INKS = [['#1d4ed8', 'Blue'], ['#111827', 'Black'], ['#dc2626', 'Red'], ['#15803d', 'Green'], ['#7c3aed', 'Purple'], ['#ea580c', 'Orange']];
@@ -313,19 +326,75 @@
   });
   var lineBtn2 = btn('nb', '☰ Lines', function () { set('lines', linesOn() ? '' : '1'); marks(); redraw(); });
   lineBtn2.title = 'Ruled lines on or off'; penbar.appendChild(lineBtn2);
+  penbar.insertBefore(el('span', 'nt-lbl', 'Pen'), penbar.firstChild);
   panel.querySelector('.nt-bar').after(penbar);
   function loadNotes() {
     var lec = page(), p = pages[cur], id = lec + '|' + (p ? p.getAttribute('data-key') : '');
     if (!p || !p.isConnected) return;
     if (cur === 0) {                                  /* notes written before pages existed move to page 1 */
-      ['note:', 'ink:'].forEach(function (k) { var old = get(k + lec, ''); if (old && old !== '[]' && !get(k + id, '')) { set(k + id, old); set(k + lec, ''); } });
+      ['note:', 'noteh:', 'ink:'].forEach(function (k) { var old = get(k + lec, ''); if (old && old !== '[]' && !get(k + id, '')) { set(k + id, old); set(k + lec, ''); } });
     }
-    current = id; pad.value = get('note:' + id, '');
+    current = id; showNote(id);
     try { saved = JSON.parse(get('ink:' + id, '[]')); } catch (e) { saved = []; }
     $('nt-title').textContent = 'Notes · page ' + (cur + 1);
     redraw();
   }
-  pad.addEventListener('input', function () { set('note:' + current, pad.value); });
+  pad.addEventListener('input', saveNote);
+  Rich.plainPaste(pad);
+  pad.addEventListener('keydown', function (e) {
+    e.stopPropagation();
+    if (Rich.keys(e, pad)) { textMarks(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); Rich.lineBreak(pad); }
+  });
+  /* click-and-type like Word: double click any empty place (or one click at the start of an empty line) and type there */
+  function typeAt(x, y) {
+    var end = document.createElement('span'); end.textContent = '\u200b'; pad.appendChild(end);
+    var last = end.getBoundingClientRect(), lh = parseFloat(getComputedStyle(pad).lineHeight) || 28.8;
+    end.remove();
+    var down = Math.round((y - (last.top + last.height / 2)) / lh);
+    var left = pad.getBoundingClientRect().left + parseFloat(getComputedStyle(pad).paddingLeft);
+    var from = down > 0 ? left : last.left, g = document.createElement('canvas').getContext('2d');
+    g.font = getComputedStyle(pad).font;
+    var gap = Math.max(0, Math.floor((x - from - 4) / g.measureText('\u00a0').width));
+    if (down < 0 || (down === 0 && gap < 2)) return false;
+    var tail = pad.lastChild; if (tail && tail.nodeName === 'BR') tail.remove();
+    var t = document.createTextNode(new Array(Math.max(0, down) + 1).join('\n') + new Array(gap + 1).join('\u00a0'));
+    pad.appendChild(t); pad.appendChild(document.createElement('br'));
+    pad.focus();
+    var r = document.createRange(); r.setStart(t, t.length); r.collapse(true);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    saveNote(); return true;
+  }
+  pad.addEventListener('dblclick', function (e) { if (typeAt(e.clientX, e.clientY)) e.preventDefault(); });
+  pad.addEventListener('click', function (e) {
+    var left = pad.getBoundingClientRect().left + parseFloat(getComputedStyle(pad).paddingLeft);
+    if (e.detail === 1 && e.clientX < left + 36 && window.getSelection().isCollapsed) {
+      var box = pad.getBoundingClientRect();
+      var r = document.createRange(); r.selectNodeContents(pad); var used = r.getClientRects(), low = box.top;
+      Array.prototype.forEach.call(used, function (q) { low = Math.max(low, q.bottom); });
+      if (e.clientY > low + 2) typeAt(left, e.clientY);
+    }
+  });
+  /* the text row: colour, B, I, U on the selected words, or on what is typed next */
+  var textbar = el('div', 'nt-pen nt-text');
+  textbar.appendChild(el('span', 'nt-lbl', 'Text'));
+  [['b', 'B', 'Bold'], ['i', 'I', 'Italic'], ['u', 'U', 'Underline']].forEach(function (x) {
+    var b = btn('nb fmt fmt-' + x[0], x[1], function () { if (drawOn) drawMode(false); Rich.command(pad, x[0]); textMarks(); });
+    b.setAttribute('data-fmt', x[0]); b.setAttribute('aria-label', x[2]); b.title = x[2] + (Rich.isPC ? ' (' + Rich.key(x[0]) + ')' : '');
+    if (Rich.isPC) b.appendChild(el('kbd', '', Rich.key(x[0])));
+    textbar.appendChild(b);
+  });
+  [['#0f172a', 'Black']].concat(INKS.filter(function (x) { return x[1] !== 'Black'; })).forEach(function (x) {
+    var b = btn('sw tc', '', function () { if (drawOn) drawMode(false); Rich.command(pad, 'c', x[0]); });
+    b.style.background = x[0]; b.title = x[1] + ' text'; b.setAttribute('aria-label', x[1] + ' text'); textbar.appendChild(b);
+  });
+  textbar.addEventListener('mousedown', function (e) { e.preventDefault(); });   /* the selected words stay selected */
+  function textMarks() {
+    var on = Rich.states();
+    Array.prototype.forEach.call(textbar.querySelectorAll('[data-fmt]'), function (b) { b.setAttribute('aria-pressed', document.activeElement === pad && on[b.getAttribute('data-fmt')] ? 'true' : 'false'); });
+  }
+  document.addEventListener('selectionchange', function () { if (document.activeElement === pad) textMarks(); });
+  penbar.before(textbar);
   function point(e) { var r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) * 10) / 10, Math.round((e.clientY - r.top) * 10) / 10]; }
   var stroke = null;
   cv.addEventListener('pointerdown', function (e) { if (!drawOn) return; e.preventDefault(); cv.setPointerCapture(e.pointerId);
@@ -343,7 +412,7 @@
   $('nt-undo').addEventListener('click', function () { saved.pop(); set('ink:' + current, JSON.stringify(saved)); redraw(); });
   $('nt-clear').addEventListener('click', function () {
     if (!window.confirm('Clear the side notes of this page?')) return;
-    saved = []; pad.value = ''; set('ink:' + current, '[]'); set('note:' + current, ''); redraw();
+    saved = []; set('ink:' + current, '[]'); set('note:' + current, ''); set('noteh:' + current, ''); showNote(current); redraw();
   });
   function notes(open) {
     body.classList.toggle('notes-open', open); panel.hidden = !open; $('sidenotes').setAttribute('aria-pressed', open ? 'true' : 'false');
