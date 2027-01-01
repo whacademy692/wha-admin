@@ -4,7 +4,7 @@
   'use strict';
   var CHAPTERS = ['c11m-ch1'];
   var $ = function (id) { return document.getElementById(id); };
-  var main = $('main-content'), side = $('side'), data = null, anims = null, cur = -1, chap = CHAPTERS[0], lastFocus = null;
+  var main = $('main-content'), side = $('side'), data = null, anims = null, cur = -1, chap = CHAPTERS[0];
   function get(k, d) { try { var v = localStorage.getItem('wha:tn:' + k); return v === null ? d : v; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem('wha:tn:' + k, v); } catch (e) { /* private mode */ } }
 
@@ -20,22 +20,63 @@
         if (!block && !inline) { f.appendChild(document.createTextNode(s)); return; }
         var el = document.createElement(block ? 'div' : 'span');
         if (block) el.className = 'kx';
-        try { window.katex.render(s.slice(2, -2), el, { displayMode: block, throwOnError: false }); } catch (e) { el.textContent = s; }
+        try { window.katex.render(window.WHAMath.sizeBrackets(s.slice(2, -2)), el, { displayMode: block, throwOnError: false }); } catch (e) { el.textContent = s; }
         f.appendChild(el);
       });
       t.parentNode.replaceChild(f, t);
     });
   }
 
+  /* Solution steps: joined when there is room, short lines when there is not. */
+  function tex(host, src) {
+    var d = document.createElement('div'); d.className = 'blk';
+    try { window.katex.render(window.WHAMath.sizeBrackets(src), d, { displayMode: true, throwOnError: false }); } catch (e) { d.textContent = src; }
+    host.appendChild(d); return d;
+  }
+  function wide(d, max) { var k = d.querySelector('.katex-html'); return k && k.getBoundingClientRect().width > max + 1; }
+  function fitStep(el, max) {
+    var L = window.WHAMath.layout(el.getAttribute('data-src'), el.getAttribute('data-title'));
+    var probe = document.createElement('div'); probe.className = 'math probe'; el.parentNode.parentNode.parentNode.appendChild(probe);
+    var out = [];
+    function ok(src) { var d = tex(probe, src), fits = !wide(d, max); probe.removeChild(d); return fits; }
+    if (!L) out = null;
+    else if (L.whole) out = ok(L.merged[0]) ? L.merged : L.original;
+    else if (L.single && ok(L.merged[0])) out = L.merged;
+    else (L.single ? L.parts : L.merged).forEach(function (m, i) { out.push(ok(m) ? m : L.original[i]); });
+    probe.parentNode.removeChild(probe);
+    el.textContent = '';
+    if (out) out.forEach(function (s) { tex(el, s); }); else { el.textContent = el.getAttribute('data-src'); typeset(el); }
+  }
+  var fitted = 0;
+  function fitAll(force) {
+    document.body.classList.toggle('has-refs', main.clientWidth >= 860);
+    var w = main.clientWidth + ':' + document.body.classList.contains('notes-open') + ':' + document.documentElement.style.getPropertyValue('--fs');
+    if (!force && w === fitted) return;
+    fitted = w;
+    Array.prototype.forEach.call(main.querySelectorAll('article'), function (art) {
+      var ol = art.querySelector('.steps'); if (!ol) return;
+      var max = ol.clientWidth - parseFloat(getComputedStyle(ol).paddingLeft) - 4;
+      if (document.body.classList.contains('has-refs') && !document.body.classList.contains('notes-open')) max -= 276;
+      Array.prototype.forEach.call(ol.querySelectorAll('.math[data-src]'), function (m) { fitStep(m, max); });
+    });
+  }
+  var refit = 0;
+  function later() { clearTimeout(refit); refit = setTimeout(fitAll, 150); }
+
   function show(i, keep) {
     i = Math.max(0, Math.min(data.pages.length - 1, i));
     if (i === cur && !keep) { closeSide(); return; }
     cur = i;
+    closeAnim();
     var p = data.pages[i];
     history.replaceState(null, '', '#' + p.id);
     window.dispatchEvent(new Event('hashchange'));          // the pen keeps separate ink for every lecture
     main.innerHTML = p.html;                                 // built by our own script from our own site files
+    Array.prototype.forEach.call(main.querySelectorAll('li.step .math'), function (m) {
+      m.setAttribute('data-src', m.textContent); m.setAttribute('data-title', m.parentNode.querySelector('h4').textContent); m.textContent = '';
+    });
     typeset(main);
+    fitAll(true);
     if (window.WHAViz) window.WHAViz();
     Array.prototype.forEach.call(side.querySelectorAll('button'), function (b, k) { b.setAttribute('aria-current', k === i ? 'page' : 'false'); });
     $('prev').disabled = i === 0; $('next').disabled = i === data.pages.length - 1;
@@ -55,22 +96,26 @@
     a.textContent = left ? 'Full solution' : 'Hide solution';
   }
 
+  /* the animation opens inside its own question, which grows to hold it */
+  function closeAnim() {
+    var box = document.querySelector('.anim-in');
+    try { if (window.__whaAnim && window.__whaAnim.destroy) window.__whaAnim.destroy(); } catch (e) { /* ignore */ }
+    window.__whaAnim = null;
+    if (box) { var b = box.parentNode.querySelector('[data-anim]'); if (b) b.textContent = '▶ Animation'; box.remove(); }
+  }
   function openAnim(id, from) {
-    var host = $('anim-host'), m = $('anim-modal');
-    lastFocus = from; m.hidden = false; document.body.classList.add('anim-on'); host.textContent = 'Loading animation…'; $('anim-close').focus();
+    var art = from.closest('article'), again = art.querySelector('.anim-in');
+    closeAnim();
+    if (again) return;
+    var box = document.createElement('div'); box.className = 'anim-in'; box.textContent = 'Loading animation…';
+    art.querySelector('.acts').after(box); from.textContent = '✕ Close animation';
     var p = anims ? Promise.resolve(anims) : fetch('data/' + chap + '-anim.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
     p.then(function (all) {
       anims = all;
-      if (m.hidden) return;
-      host.textContent = '';
-      window.__whaAnim = window.WHA_Anim.mountPlayer(host, all[id], {});
-    }).catch(function (e) { host.textContent = 'Could not load the animation: ' + e.message; });
-  }
-  function closeAnim() {
-    $('anim-modal').hidden = true; document.body.classList.remove('anim-on');
-    try { if (window.__whaAnim && window.__whaAnim.destroy) window.__whaAnim.destroy(); } catch (e) { /* ignore */ }
-    window.__whaAnim = null; $('anim-host').textContent = '';
-    if (lastFocus) lastFocus.focus();
+      if (!box.isConnected) return;
+      box.textContent = '';
+      window.__whaAnim = window.WHA_Anim.mountPlayer(box, all[id], {});
+    }).catch(function (e) { box.textContent = 'Could not load the animation: ' + e.message; });
   }
 
   main.addEventListener('click', function (e) {
@@ -99,8 +144,15 @@
   $('menu').addEventListener('click', function () { document.body.classList.toggle('side-open'); });
   $('prev').addEventListener('click', function () { show(cur - 1); });
   $('next').addEventListener('click', function () { show(cur + 1); });
-  $('anim-close').addEventListener('click', closeAnim);
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('anim-modal').hidden) closeAnim(); });
+
+  function lefty(on) {
+    document.body.classList.toggle('lefty', on); $('align').setAttribute('aria-pressed', on ? 'true' : 'false'); set('left', on ? '1' : '');
+  }
+  $('align').addEventListener('click', function () { lefty(!document.body.classList.contains('lefty')); });
+  lefty(get('left', '') === '1');
+  if (window.ResizeObserver) new ResizeObserver(later).observe(main); else window.addEventListener('resize', later);
+  window.addEventListener('resize', later);
+  if (document.fonts) document.fonts.ready.then(function () { if (data) fitAll(true); });
 
   zoom(0);
   if (window.innerWidth >= 1100) document.body.classList.add('side-open');

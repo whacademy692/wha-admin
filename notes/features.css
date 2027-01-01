@@ -1,0 +1,85 @@
+/* themes */
+:root{--nw:360px;--g1:#1e1b4b;--g2:#4338ca;--h1:#312e81;--h2:#6d28d9;--h3:#db2777;--page:#f4f6ff;--soft:#eef2ff}
+:root[data-theme=teal]{--indigo:#0f766e;--g1:#042f2e;--g2:#0f766e;--h1:#134e4a;--h2:#0f766e;--h3:#0369a1;--page:#eefaf8;--soft:#ccfbf1}
+:root[data-theme=plum]{--indigo:#9d174d;--g1:#3b0a2a;--g2:#9d174d;--h1:#500724;--h2:#9d174d;--h3:#6d28d9;--page:#fdf4f8;--soft:#fce7f3}
+:root[data-theme=sand]{--indigo:#92400e;--g1:#3a1d06;--g2:#92400e;--h1:#451a03;--h2:#92400e;--h3:#166534;--page:#faf6ee;--soft:#f5ebd7}
+:root[data-theme] body,html[data-theme]{background:var(--page)}
+.top{background:linear-gradient(100deg,var(--g1),var(--g2))}
+.hero{background:linear-gradient(120deg,var(--h1),var(--h2) 60%,var(--h3));position:relative;overflow:hidden}
+#side button[aria-current=page]{background:var(--soft)}
+.qno,#side button small,.theory .section-title span,.opt i{color:var(--indigo)}
+.step h4,.btn.ghost{color:var(--indigo)}
+th{background:var(--soft)}
+/* branding */
+.logo{height:38px;width:38px;border-radius:9px;background:#fff;padding:2px;flex:0 0 auto}
+.hero .wmark{position:absolute;right:16px;top:14px;width:64px;height:64px;border-radius:14px;background:#fff;padding:4px}
+.hero .academy{font:800 .8em var(--font-display);letter-spacing:.06em;margin-top:8px;opacity:.95}
+.hero h1{padding-right:76px}
+a.tb{text-decoration:none;font-size:15px;font-weight:600;line-height:1.4}
+select.tb{font:600 15px var(--font-body)}select.tb option{color:#0f172a}
+.tb[aria-pressed=true]{background:#fff;color:#1e1b4b}
+.top .brand{flex:0 1 auto;min-width:0}
+/* sticky lecture bar */
+#stick{position:fixed;top:var(--top);left:0;right:0;z-index:20;background:#fff;border-bottom:3px solid var(--indigo);box-shadow:0 4px 12px rgba(15,23,42,.1);padding:6px 16px;font:800 15px var(--font-display);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1100px){body.side-open #stick{left:290px}}
+body.notes-open #stick{right:var(--nw)}
+/* jump buttons */
+.jumps{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.jump{background:#fff;border:2px solid var(--indigo);color:var(--indigo);border-radius:999px;padding:7px 16px;font-weight:700}
+.jump.ex{background:var(--indigo);color:#fff}
+.jump.tip{background:#f59e0b;border-color:#f59e0b;color:#2a1500}
+.hero .jump.pdf{margin-top:10px;background:linear-gradient(#ffbe4d,#f59324);border:0;color:#2a1500}
+/* tips stand out */
+.card.tricks{background:linear-gradient(#fffbeb,#fef3c7);border:2px solid #f59e0b;border-left:10px solid #f59e0b}
+.card.tricks h3{display:inline-block;background:#f59e0b;color:#2a1500;border-radius:999px;padding:3px 16px}
+.card.tricks h3::before{content:'💡 '}
+.card.tricks li{margin-bottom:6px}
+/* reference cards beside the working */
+.refs .why{font-size:.78em;border-left:4px solid #f59e0b;overflow-wrap:anywhere}
+body.has-refs li.step{display:grid;grid-template-columns:minmax(0,1fr) 260px;column-gap:16px;align-items:start}
+body.has-refs li.step>h4{grid-column:1/-1}
+body.has-refs li.step>.math{grid-column:1}
+body.has-refs li.step>.refs{grid-column:2}
+body.notes-open .refs{display:none}
+body.notes-open li.step{display:list-item}
+body.notes-open .math{margin-left:0}
+/* side notes */
+#notes{position:fixed;top:var(--top);right:0;bottom:0;width:var(--nw);background:#fff;border-left:2px solid var(--line);z-index:26;display:flex;flex-direction:column}
+body.notes-open main:not([data-shell]){margin-right:var(--nw)!important;margin-left:12px!important;max-width:none}
+@media(min-width:1100px){body.notes-open.side-open main:not([data-shell]){margin-left:302px!important}}
+body.notes-open #pager{margin-right:var(--nw)}
+#grip{position:absolute;left:-14px;top:45%;width:28px;height:60px;border-radius:14px;background:var(--indigo);color:#fff;display:grid;place-items:center;cursor:ew-resize;touch-action:none;font-size:16px}
+.nt-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px 8px 18px;border-bottom:1px solid var(--line);font-size:15px}
+.nt-bar b{margin-right:auto}
+.nb,.gb{background:#fff;border:1.5px solid var(--line);border-radius:8px;padding:5px 10px;font:600 14px var(--font-body);color:var(--ink)}
+.nb[aria-pressed=true],.gb[aria-pressed=true]{background:var(--indigo);color:#fff;border-color:var(--indigo)}
+.nt-sheet{position:relative;flex:1;min-height:0}
+#pad,#draw{position:absolute;inset:0;width:100%;height:100%}
+#pad{border:0;resize:none;padding:14px 16px;font:500 18px/1.6 var(--font-body);color:var(--ink);background:#fff}
+#draw{pointer-events:none;touch-action:none}
+#notes.draw #draw{pointer-events:auto;cursor:crosshair}
+.mytext{white-space:pre-wrap}.mynotes img{max-width:100%}
+/* graph tools */
+.gtools{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 6px}
+svg.drawing{cursor:crosshair;touch-action:none;outline:3px dashed #c2410c}
+/* animation inside the question */
+.anim-in{margin:12px 0;border:2px solid var(--indigo);border-radius:14px;padding:8px;background:#f8faff;font-size:16px;line-height:1.5;overflow:auto}
+/* scenario tests */
+article.ex-q[id^=sc]{border:2px solid var(--line);padding-top:0}
+article.ex-q[id^=sc]>h3,article.ex-q[id^=sc]>h3+p{background:var(--soft);margin:0 -20px;padding:12px 20px}
+article.ex-q[id^=sc]>h3{border-radius:16px 16px 0 0;padding-bottom:0;border-top:6px solid var(--indigo)}
+.setpdf{margin:10px 0}
+/* lecture 0 and terms */
+.terms dl{margin:0;display:grid;gap:10px}.terms dt{font-weight:800;color:var(--indigo)}.terms dd{margin:0 0 4px}
+.terms svg,.gfig svg{width:100%;max-width:520px;height:auto;display:block;margin:6px auto;background:#f8faff;border-radius:12px}
+@media(max-width:1250px){.top #full{font-size:0}.top #full::before{content:'⛶';font-size:18px}}
+@media(max-width:1000px){.top .brand{display:none}}
+@media(max-width:700px){.top{gap:5px;padding:0 6px;overflow-x:auto}.top .tb{padding:7px 8px;font-size:13px}.top .logo,.top .sp{display:none}.hero .wmark{width:46px;height:46px}.hero h1{padding-right:54px}:root{--nw:85vw}body.notes-open main:not([data-shell]),body.notes-open #pager{margin-right:0!important}body.notes-open #stick{right:0}#notes{width:85vw;box-shadow:-10px 0 30px rgba(15,23,42,.25)}}
+/* buttons that mean nothing on paper stay out of the PDF */
+body.pdfing .jumps,body.pdfing .gtools,body.pdfing .setpdf,body.pdfing .jump.pdf,body.pdfing .acts{display:none!important}
+.trio .gtools .gb{padding:2px 7px;font-size:12px}
+.qa-item summary>span:first-child{flex:1 1 auto}.qa-item summary>span:not(:first-child){flex:0 0 auto;white-space:nowrap;overflow-wrap:normal;font-size:.72em}
+body.pdfing .math{overflow:visible!important}
+body.pdfing *{scrollbar-width:none!important}
+/* phone held upright: slightly smaller working so long lines fit */
+@media(max-width:500px){li.step .math{font-size:.84em}article.q{padding-left:12px;padding-right:12px}ol.steps{padding-left:1.1em}}

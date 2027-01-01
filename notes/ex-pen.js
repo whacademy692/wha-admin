@@ -1290,29 +1290,29 @@
       document.head.appendChild(sc);
     });
   }
-  function savePdfPage(questionOnly) {
+  function savePdfPage(questionOnly, target, title) {
     if (pdfBusy) return;
     endText(true); sel = []; selEdge = -1; fr = {}; invalidate(); refreshBar();
-    var card = null;
-    if (questionOnly) {
+    var card = target || null;
+    if (questionOnly && !card) {
       var best = 0;
       Array.prototype.forEach.call(document.querySelectorAll('article.ex-q'), function (a) {
         var r = a.getBoundingClientRect(), vis = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
         if (vis > best) { best = vis; card = a; }
       });
     }
-    var label = (document.title.split(/[|–—·]/)[0] || '').trim() || routeKey().replace(/\.html.*/, '');
-    var file = 'WHA ' + (routeKey().replace(/\.html/, '') + (card ? ' ' + card.id : '')).replace(/[^\w.-]+/g, ' ').trim() + ' ' + today() + '.pdf';
-    pdfBusy = true; note('Making the PDF…');
+    var label = title || (document.title.split(/[|–—·]/)[0] || '').trim() || routeKey().replace(/\.html.*/, '');
+    var file = 'WHA ' + (title ? title : routeKey().replace(/\.html/, '') + (card ? ' ' + card.id : '')).replace(/[^\w.-]+/g, ' ').trim() + ' ' + today() + '.pdf';
+    pdfBusy = true; document.body.classList.add('pdfing'); note('Making the PDF…');
     pdfLib().then(function (pdf) {
       var ink = (S.hidden ? [] : screenObjs()).map(function (it) {
         return { a: it.o.a || '', box: bbox(it.s), draw: function (g) { paint(g, it.s, true); paint(g, it.s, false); } };
       });
       return pdf.save({ main: mainEl(), only: card, ink: ink, name: file, title: label, progress: function (i, n) { note('Making the PDF… ' + Math.round(i / n * 100) + '%'); } });
     }).then(function (n) {
-      pdfBusy = false; note('Saved to Downloads: ' + file + ' (' + n + (n === 1 ? ' page)' : ' pages)'), 6000);
+      pdfBusy = false; document.body.classList.remove('pdfing'); note('Saved to Downloads: ' + file + ' (' + n + (n === 1 ? ' page)' : ' pages)'), 6000);
     }, function () {
-      pdfBusy = false; note('The PDF could not be made. Check the internet and try again.', 6000);
+      pdfBusy = false; document.body.classList.remove('pdfing'); note('The PDF could not be made. Check the internet and try again.', 6000);
     });
   }
 
@@ -1376,7 +1376,8 @@
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
     refreshBar();
     route();
-    window.WHAExPen = { objects: function () { return objs; }, state: S, selected: function () { return sel; }, ready: function () { return ready; } };
+    window.WHAExPen = { objects: function () { return objs; }, state: S, selected: function () { return sel; }, ready: function () { return ready; },
+      savePdf: function (target, title) { savePdfPage(false, target, title); }, pdfBusy: function () { return pdfBusy; } };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

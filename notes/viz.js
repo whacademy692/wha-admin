@@ -47,11 +47,11 @@
     var x, i;
     if (o.polar) {
       var R = Math.max(Math.abs(x0), Math.abs(x1), Math.abs(y0), Math.abs(y1));
-      for (i = 1; i <= R; i++) E('ellipse', { cx: P.X(0), cy: P.Y(0), rx: i / (x1 - x0) * W, ry: i / (y1 - y0) * Hh, fill: 'none', stroke: '#e2e8f0', 'stroke-width': 1 }, G);
-      for (i = 0; i < 12; i++) { var an = i * Math.PI / 6; E('line', { x1: P.X(0), y1: P.Y(0), x2: P.X(R * 1.5 * Math.cos(an)), y2: P.Y(R * 1.5 * Math.sin(an)), stroke: '#e2e8f0', 'stroke-width': 1 }, G); }
+      for (i = 1; i <= R; i++) E('ellipse', { cx: P.X(0), cy: P.Y(0), rx: i / (x1 - x0) * W, ry: i / (y1 - y0) * Hh, fill: 'none', stroke: '#b8c4d9', 'stroke-width': 1 }, G);
+      for (i = 0; i < 12; i++) { var an = i * Math.PI / 6; E('line', { x1: P.X(0), y1: P.Y(0), x2: P.X(R * 1.5 * Math.cos(an)), y2: P.Y(R * 1.5 * Math.sin(an)), stroke: '#b8c4d9', 'stroke-width': 1 }, G); }
     } else {
-      for (x = Math.ceil(x0 / step) * step; x <= x1 + 1e-9; x += step) if (Math.abs(x) > 1e-9) E('line', { x1: P.X(x), y1: 0, x2: P.X(x), y2: Hh, stroke: '#e8edf5', 'stroke-width': 1 }, G);
-      for (x = Math.ceil(y0 / step) * step; x <= y1 + 1e-9; x += step) if (Math.abs(x) > 1e-9) E('line', { x1: 0, y1: P.Y(x), x2: W, y2: P.Y(x), stroke: '#e8edf5', 'stroke-width': 1 }, G);
+      for (x = Math.ceil(x0 / step) * step; x <= x1 + 1e-9; x += step) if (Math.abs(x) > 1e-9) E('line', { x1: P.X(x), y1: 0, x2: P.X(x), y2: Hh, stroke: '#b8c4d9', 'stroke-width': 1 }, G);
+      for (x = Math.ceil(y0 / step) * step; x <= y1 + 1e-9; x += step) if (Math.abs(x) > 1e-9) E('line', { x1: 0, y1: P.Y(x), x2: W, y2: P.Y(x), stroke: '#b8c4d9', 'stroke-width': 1 }, G);
     }
     E('line', { x1: 0, y1: P.Y(0), x2: W, y2: P.Y(0), stroke: '#475569', 'stroke-width': 1.6 }, G);
     E('line', { x1: P.X(0), y1: 0, x2: P.X(0), y2: Hh, stroke: '#475569', 'stroke-width': 1.6 }, G);

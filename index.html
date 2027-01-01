@@ -822,7 +822,7 @@ select.input { appearance: auto; background: var(--surface); }
 <!-- Boss-Battle "steps" question type: self-hosted KaTeX (CDN blocked by CSP)
      + the shared render helper. Loaded here so window.katex / window.MathText
      exist before the panel's inline script runs. -->
-<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css?v=20270101">
 <script src="assets/vendor/katex/katex.min.js"></script>
 <script src="assets/js/katex-render.js"></script><script src="assets/js/boss-edit.js?v=20261228"></script><script src="assets/js/paper-cards.js?v=20261229"></script>
 <script src="assets/js/board-tab.js?v=20261227"></script>
@@ -1048,7 +1048,7 @@ select.input { appearance: auto; background: var(--surface); }
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path stroke-linecap="round" d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path stroke-linecap="round" d="M16 4.5a3.5 3.5 0 010 7M18 20c0-2.4-1-4-2.5-4.6"/></svg>
         Teachers
       </button>
-      <a class="side__item side__item--link" href="./notes/" target="_blank" rel="noopener" title="Opens the notes in a new tab (safe to share on screen)">
+      <a class="side__item side__item--link" href="./notes/" title="Teacher Notes">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h10l4 4v12H5zM8 11h8M8 15h8"/></svg>
         Teacher Notes
       </a>
