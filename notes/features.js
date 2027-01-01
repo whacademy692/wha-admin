@@ -9,7 +9,8 @@
   function set(k, v) { try { localStorage.setItem('wha:tn:' + k, v); } catch (e) { /* storage full or private */ } }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
   function btn(cls, text, fn) { var b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; }
-  function page() { return location.hash.slice(1) || 'exam'; }
+  /* Chapter 1 keeps its old keys, so notes saved before the switcher are still found; other chapters are prefixed. */
+  function page() { return (window.WHAChapter && window.WHAChapter.n > 1 ? window.WHAChapter.key + '/' : '') + (location.hash.slice(1) || 'exam'); }
 
   /* ---------- back to the dashboard the teacher came from ---------- */
   var teacher = false; try { teacher = !!sessionStorage.getItem('wha:teacher_token'); } catch (e) { /* ignore */ }

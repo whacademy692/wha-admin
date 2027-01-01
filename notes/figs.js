@@ -137,6 +137,53 @@
         s += line(X(v.d), 45, X(v.d), 255, GREEN, 2, true) + dot(X(v.d), Y(85 * Math.cos(t + pv)), BLUE) + dot(X(v.d), Y(55 * Math.cos(t + pi)), RED) + text(240, 30, 'v(t)', BLUE) + text(290, 30, 'i(t)', RED) + text(475, 275, 'ωt', INK, 12, 'end') + text(475, 292, 'heights are drawn to fit; numbers below', '#475569', 11, 'end');
         var lag = pz * 180 / PI;
         return [s, 'Z = ' + f(v.R) + sg(v.X) + 'i Ω, |Z| = ' + f(z) + '.   I = V ÷ Z: size ' + f(I, 3) + ' A at ' + f(pi * 180 / PI, 1) + '°.   ' + (Math.abs(lag) < .5 ? 'Current and voltage are in step.' : lag > 0 ? 'Current lags by ' + f(lag, 1) + '°.' : 'Current leads by ' + f(-lag, 1) + '°.')];
+      } },
+    /* ---- Chapter 2: the words needed before the applications ---- */
+    cipherflow: { w: 460, h: 190, c: [['a', 'first letter (A = 1 ... Z = 26)', 1, 26, 1, 8], ['b', 'second letter', 1, 26, 1, 9]],
+      draw: function (v) {
+        var L = function (n) { return String.fromCharCode(64 + n); }, e1 = 2 * v.a + v.b, e2 = v.a + v.b;
+        var box = function (x, y, w, head, body, c) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="62" rx="10" fill="#fff" stroke="' + c + '" stroke-width="2.5"/>' + text(x + w / 2, y + 23, head, c, 13, 'middle') + text(x + w / 2, y + 48, body, INK, 17, 'middle'); };
+        var s = box(10, 20, 110, 'plain text', L(v.a) + L(v.b) + ' = [' + v.a + '  ' + v.b + ']', BLUE) + arrow(124, 51, 166, 51, INK) + text(145, 38, '× K', INK, 13, 'middle');
+        s += box(170, 20, 120, 'coded text', '[' + e1 + '  ' + e2 + ']', RED) + arrow(294, 51, 336, 51, INK) + text(315, 38, '× K⁻¹', INK, 13, 'middle');
+        s += box(340, 20, 110, 'plain again', L(v.a) + L(v.b), GREEN);
+        s += text(230, 125, 'K = [ 2 1 ; 1 1 ]     K⁻¹ = [ 1 −1 ; −1 2 ]', INK, 14, 'middle') + text(230, 152, '(rows are separated by a semicolon)', '#475569', 12, 'middle');
+        return [s, '[' + v.a + '  ' + v.b + '] K = [' + e1 + '  ' + e2 + '], and multiplying by K⁻¹ brings the letters back.'];
+      } },
+    shift: { w: 420, h: 320, graph: true, c: [['h', 'move right (h)', -4, 5, 1, 3], ['k', 'move up (k)', -2, 4, 1, 2]],
+      drag: function (p) { return { h: Math.round((p.x - 190) / 30), k: Math.round((230 - p.y) / 30) - 1 }; },
+      draw: function (v) {
+        var u = 30, ox = 190, oy = 230, P = [[-3, 0], [-1, 0], [-2, 2]];
+        var poly = function (dx, dy, c, dash) { return '<polygon fill="' + (dash ? 'none' : 'rgba(5,150,105,.18)') + '" stroke="' + c + '" stroke-width="3"' + (dash ? ' stroke-dasharray="6 5"' : '') + ' points="' + P.map(function (q) { return (ox + (q[0] + dx) * u) + ',' + (oy - (q[1] + dy) * u); }).join(' ') + '"/>'; };
+        var s = axes(420, 320, ox, oy, u) + poly(0, 0, BLUE, true) + poly(v.h, v.k, GREEN) + arrow(ox - 2 * u, oy - 2 * u, ox + (v.h - 2) * u, oy - (v.k + 2) * u, RED);
+        return [s, 'Every point moves the same way: (x, y) → (x' + sg(v.h) + ', y' + sg(v.k) + '). Dashed = before, shaded = after.'];
+      } },
+    network: { w: 460, h: 230, c: [['ab', 'link A to B (0 or 1)', 0, 1, 1, 1], ['ac', 'link A to C', 0, 1, 1, 1], ['bc', 'link B to C', 0, 1, 1, 0], ['cd', 'link C to D', 0, 1, 1, 1]],
+      draw: function (v) {
+        var N = { A: [45, 50], B: [185, 50], C: [115, 130], D: [115, 205] }, E = [['A', 'B', v.ab], ['A', 'C', v.ac], ['B', 'C', v.bc], ['C', 'D', v.cd]], names = ['A', 'B', 'C', 'D'], s = '';
+        var linked = function (a, b) { return E.some(function (e) { return e[2] && ((e[0] === a && e[1] === b) || (e[0] === b && e[1] === a)); }) ? 1 : 0; };
+        E.forEach(function (e) { if (e[2]) s += line(N[e[0]][0], N[e[0]][1], N[e[1]][0], N[e[1]][1], BLUE, 3); });
+        names.forEach(function (n) { s += '<circle cx="' + N[n][0] + '" cy="' + N[n][1] + '" r="17" fill="#fff" stroke="' + INK + '" stroke-width="2.5"/>' + text(N[n][0], N[n][1] + 5, n, INK, 15, 'middle'); });
+        var rows = [];
+        names.forEach(function (a, i) {
+          var sum = 0; s += text(280 + i * 38, 40, a, BLUE, 15, 'middle') + text(244, 75 + i * 36, a, BLUE, 15, 'middle');
+          names.forEach(function (b, j) { var x = a === b ? 0 : linked(a, b); sum += x; s += text(280 + i * 0 + j * 38, 75 + i * 36, x, x ? RED : '#64748b', 16, 'middle'); });
+          rows.push(a + ': ' + sum);
+        });
+        s += '<path fill="none" stroke="' + INK + '" stroke-width="2" d="M266 52H260V192H266M408 52H414V192H408"/>';
+        return [s, 'Row sums give the number of links of each person. ' + rows.join(',  ') + '.'];
+      } },
+    seismic: { w: 460, h: 250, c: [['q', 'strength of the shaking', 1, 5, 1, 2]],
+      draw: function (v) {
+        var base = [[1, 4, -3, 1], [0, 2, -2, 1], [0, 1, -1, 0]], s = '';
+        base.forEach(function (r, i) {
+          var y = 45 + i * 75, pts = ['80,' + y];
+          r.forEach(function (n, j) { pts.push((108 + j * 45) + ',' + (y - n * v.q * 1.5)); });
+          pts.push('270,' + y);
+          s += text(10, y + 5, 'Station ' + (i + 1), INK, 13) + '<polyline fill="none" stroke="' + [BLUE, GREEN, RED][i] + '" stroke-width="2.5" points="' + pts.join(' ') + '"/>';
+          r.forEach(function (n, j) { s += text(325 + j * 36, y + 5, n * v.q, INK, 15, 'middle'); });
+        });
+        s += '<path fill="none" stroke="' + INK + '" stroke-width="2" d="M308 25H302V215H308M449 25H455V215H449"/>' + text(379, 238, 'times 1 to 4 →', '#475569', 12, 'middle');
+        return [s, 'Each row of the matrix is one station, each column one moment. A stronger quake multiplies every reading: a scalar multiple of the matrix.'];
       } }
   };
 

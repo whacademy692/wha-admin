@@ -2,11 +2,21 @@
    No student data, no network calls except these two local files. */
 (function () {
   'use strict';
-  var CHAPTERS = ['c11m-ch1'];
+  var CHAPTERS = [{ n: 1, key: 'c11m-ch1', title: 'Complex Numbers' }, { n: 2, key: 'c11m-ch2', title: 'Matrices' }];
   var $ = function (id) { return document.getElementById(id); };
-  var main = $('main-content'), side = $('side'), data = null, anims = null, cur = -1, chap = CHAPTERS[0];
+  var main = $('main-content'), side = $('side'), data = null, anims = null, cur = -1;
+  /* the chapter is in the address (?c=2), so the pen's ink, which is keyed by address, never mixes between chapters */
+  var asked = +new URLSearchParams(location.search).get('c'), chapter = CHAPTERS.filter(function (c) { return c.n === asked; })[0];
   function get(k, d) { try { var v = localStorage.getItem('wha:tn:' + k); return v === null ? d : v; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem('wha:tn:' + k, v); } catch (e) { /* private mode */ } }
+  if (!chapter) {                                     /* opened from the dashboard: go back to the chapter used last */
+    var last = +get('chapter', 1);
+    if (!location.search && !location.hash && last > 1 && CHAPTERS[last - 1]) { location.replace('?c=' + last); return; }
+    chapter = CHAPTERS[0];
+  }
+  var chap = chapter.key;
+  set('chapter', chapter.n);
+  window.WHAChapter = chapter;
 
   /* \( \) and \[ \] inside our own built content */
   function typeset(root) {
@@ -180,6 +190,15 @@
   fetch('data/' + chap + '.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
     data = j;
     $('ttl').textContent = 'Class 11 Maths · Unit ' + j.chapter + ': ' + j.title;
+    var units = document.createElement('div'); units.className = 'units';
+    CHAPTERS.forEach(function (c) {
+      var a = document.createElement('a'); a.href = 'index.html' + (c.n > 1 ? '?c=' + c.n : '');          /* Unit 1 keeps its old address */
+      a.addEventListener('click', function () { set('chapter', c.n); });
+      var s = document.createElement('small'); s.textContent = 'Unit ' + c.n; a.appendChild(s); a.appendChild(document.createTextNode(c.title));
+      if (c.n === chapter.n) a.setAttribute('aria-current', 'true');
+      units.appendChild(a);
+    });
+    side.appendChild(units);
     j.pages.forEach(function (p, i) {
       var b = document.createElement('button'); b.type = 'button';
       var s = document.createElement('small'); s.textContent = p.tag; b.appendChild(s); b.appendChild(document.createTextNode(p.title));
