@@ -215,8 +215,11 @@
       if (root.contains(e)) continue;
       var c = e.closest ? e.closest('article.ex-q') : null;
       if (c && c.id) return c.id;
+      var sh = e.closest ? e.closest('.sheet[id]') : null;      /* a drawing belongs to its page */
+      if (sh) return sh.id;
     }
-    return '';
+    var on = document.querySelector('body.paged .sheet.on[id]');
+    return on ? on.id : '';
   }
   function toScreen(o, g) {
     var s = g.s, r = Object.assign({}, o);
@@ -1285,7 +1288,7 @@
   function pdfLib() {
     if (window.WHAPdf) return Promise.resolve(window.WHAPdf);
     return new Promise(function (res, rej) {
-      var sc = document.createElement('script'); sc.src = 'assets/js/ex-pdf.js';
+      var sc = document.createElement('script'); sc.src = 'assets/js/ex-pdf.js?v=20270103';
       sc.onload = function () { res(window.WHAPdf); }; sc.onerror = function () { sc.remove(); rej(new Error('offline')); };
       document.head.appendChild(sc);
     });
@@ -1308,7 +1311,10 @@
       var ink = (S.hidden ? [] : screenObjs()).map(function (it) {
         return { a: it.o.a || '', box: bbox(it.s), draw: function (g) { paint(g, it.s, true); paint(g, it.s, false); } };
       });
-      return pdf.save({ main: mainEl(), only: card, ink: ink, name: file, title: label, progress: function (i, n) { note('Making the PDF… ' + Math.round(i / n * 100) + '%'); } });
+      var progress = function (i, n) { note('Making the PDF… ' + Math.round(i / n * 100) + '%'); };
+      var slides = window.WHASheets && (!card || card.querySelector('.sheet')) ? window.WHASheets(card) : [];
+      if (slides.length) return pdf.saveSlides({ sheets: slides, ink: ink, name: file, title: label, progress: progress });
+      return pdf.save({ main: mainEl(), only: card, ink: ink, name: file, title: label, progress: progress });
     }).then(function (n) {
       pdfBusy = false; document.body.classList.remove('pdfing'); note('Saved to Downloads: ' + file + ' (' + n + (n === 1 ? ' page)' : ' pages)'), 6000);
     }, function () {

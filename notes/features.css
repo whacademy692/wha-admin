@@ -11,8 +11,8 @@
 .step h4,.btn.ghost{color:var(--indigo)}
 th{background:var(--soft)}
 /* branding */
-.logo{height:38px;width:38px;border-radius:9px;background:#fff;padding:2px;flex:0 0 auto}
-.hero .wmark{position:absolute;right:16px;top:14px;width:64px;height:64px;border-radius:14px;background:#fff;padding:4px}
+.logo{height:42px;width:42px;flex:0 0 auto;object-fit:contain}
+.hero .wmark{position:absolute;right:16px;top:14px;width:64px;height:64px;object-fit:contain}
 .hero .academy{font:800 .8em var(--font-display);letter-spacing:.06em;margin-top:8px;opacity:.95}
 .hero h1{padding-right:76px}
 a.tb{text-decoration:none;font-size:15px;font-weight:600;line-height:1.4}
@@ -83,3 +83,45 @@ body.pdfing .math{overflow:visible!important}
 body.pdfing *{scrollbar-width:none!important}
 /* phone held upright: slightly smaller working so long lines fit */
 @media(max-width:500px){li.step .math{font-size:.84em}article.q{padding-left:12px;padding-right:12px}ol.steps{padding-left:1.1em}}
+/* round icon buttons */
+.top .tb{min-width:42px;height:40px;padding:0 10px;font-size:18px;display:inline-grid;place-items:center}
+.top #full::before{content:none}.top #full{font-size:18px}
+.top .brand{display:block}
+@media(max-width:700px){.top .logo{display:block;height:32px;width:32px}.top .tb{min-width:34px;padding:0 6px;font-size:15px}.top .brand{display:none}}
+/* no sideways scroll bars in working */
+#main-content .math,#main-content .math .blk,#main-content .math .katex,#main-content .math .katex-display,#main-content .kx,#main-content .kx .katex,#main-content .kx .katex-display,#main-content .qa-answer,#main-content .mrow>div,#main-content .anim-in .katex{overflow:visible}
+#main-content .kx{max-width:100%}
+/* graphs: tools above, never beside */
+.gwrap{grid-column:auto;min-width:0;width:100%}
+.gwrap>svg{display:block;width:100%;max-width:520px;height:auto;margin:0 auto;touch-action:manipulation}
+.gtools{gap:4px}.gtools .gb{min-width:34px;height:32px;padding:0 6px;font-size:16px}
+svg.drawing{touch-action:none}
+/* animation box: drawing on top, explanation below */
+.anim-in .anim-main,.anim-in .anim-main.anim-main--split{grid-template-columns:minmax(0,1fr)!important}
+.anim-in .anim-split-handle{display:none!important}
+/* pages */
+.sheet{position:relative}
+.sheetfoot{text-align:right;font-size:13px;font-weight:700;color:#64748b;border-bottom:2px dashed #cbd5e1;padding:0 4px 4px;margin:0 0 18px}
+body.paged:not(.pdfing) .sheet:not(.on){display:none}
+body.paged .sheetfoot,body.paged #pager,body.paged .jumps,body.pdfing .sheetfoot{display:none}
+#pnav{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:28;display:flex;gap:12px;align-items:center;background:#fff;border:2px solid var(--indigo);border-radius:999px;padding:6px 14px;box-shadow:0 8px 24px rgba(15,23,42,.2);font-size:16px;white-space:nowrap}
+#pnav .nb{font-size:22px;min-width:40px}
+/* interactive figures */
+.gfig,.lab{width:100%;margin:8px 0}
+.gfig svg.figsvg,.lab svg.figsvg,.terms svg.figsvg{display:block;width:100%;max-width:560px;height:auto;margin:0 auto;background:#f8faff;border-radius:12px;touch-action:pan-y}
+.figout{background:var(--soft);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:.85em;font-weight:600;white-space:pre-wrap}
+.figctr{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;font-size:.8em}
+.figrow{display:grid;grid-template-columns:auto auto;gap:0 8px;align-items:center;min-width:190px}
+.figrow b{color:var(--indigo);text-align:right}
+.figrow input{grid-column:1/-1;width:100%;accent-color:var(--indigo)}
+.lab{border:2px solid var(--indigo);border-radius:14px;padding:10px;background:#fff}
+#main-content .katex,#main-content .opt,#main-content .tw,#main-content .table-wrap{overflow:visible}
+#main-content .opt>span{min-width:0}
+/* paper: controls are useless there, and a smaller figure stays on one page */
+body.pdfing #main-content .figctr,body.pdfing #main-content .gtools,body.pdfing #pnav{display:none!important}
+body.pdfing #main-content .figsvg{max-width:430px!important}
+@media(max-width:430px){.top{gap:2px;padding:0 3px}.top .brand{display:none}.top .tb{min-width:0!important;flex:1 1 0;height:38px;padding:4px 0!important;font-size:14px!important}}
+@media(max-width:430px){#main-content summary{flex-wrap:wrap}#main-content summary>span:first-child{flex:1 1 100%;min-width:0}
+#main-content .cmp-table{table-layout:fixed;width:100%;min-width:0;font-size:.78em}#main-content .cmp-table th,#main-content .cmp-table td{padding:4px;overflow-wrap:anywhere;white-space:normal}}
+#main-content li.step .math .katex,#main-content li.step .math .base{white-space:nowrap}
+#pnav{z-index:2147483600!important}

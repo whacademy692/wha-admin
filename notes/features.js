@@ -17,8 +17,8 @@
 
   /* ---------- themes ---------- */
   var THEMES = ['indigo', 'teal', 'plum', 'sand'];
-  function theme(t) { if (THEMES.indexOf(t) < 0) t = 'indigo'; document.documentElement.setAttribute('data-theme', t); $('theme').value = t; set('theme', t); }
-  $('theme').addEventListener('change', function () { theme(this.value); });
+  function theme(t) { if (THEMES.indexOf(t) < 0) t = 'indigo'; document.documentElement.setAttribute('data-theme', t); $('theme').title = 'Theme: ' + t + ' (press to change)'; set('theme', t); }
+  $('theme').addEventListener('click', function () { theme(THEMES[(THEMES.indexOf(get('theme', 'indigo')) + 1) % THEMES.length]); });
   theme(get('theme', 'indigo'));
 
   /* ---------- sticky slim bar ---------- */
@@ -55,27 +55,137 @@
     if (!pen || !pen.savePdf) return;
     pen.savePdf(target, label);
   }
-  function withNotes(done) {                        /* the side notes travel at the end of the lecture PDF */
-    var text = pad.value.trim(), drawn = strokes().length;
-    if (!text && !drawn) { done(function () {}); return; }
-    var card = el('div', 'card mynotes'); card.appendChild(el('h3', '', 'My side notes'));
-    if (text) card.appendChild(el('div', 'mytext', text));
-    if (drawn) {
-      var c = document.createElement('canvas'); c.width = 900; c.height = 1200; paint(c, 900 / 360);
-      var img = new Image(); img.src = c.toDataURL('image/png'); img.alt = 'Drawing'; card.appendChild(img);
-      img.onload = function () { done(function () { card.remove(); }); };
-    }
-    main.appendChild(card);
-    if (!drawn) done(function () { card.remove(); });
-  }
   function lecturePdf() {
-    var sets = Array.prototype.slice.call(main.querySelectorAll('details'));
-    withNotes(function (clean) {
-      pdf(null, document.querySelector('.hero h1') ? document.querySelector('.hero h1').textContent : 'Notes');
-      var t = setInterval(function () { if (!window.WHAExPen.pdfBusy()) { clearInterval(t); clean(); } }, 400);
-    });
-    return sets;
+    var h = main.querySelector('.hero h1');
+    pdf(null, h ? h.textContent : 'Notes');
   }
+
+  /* ---------- pages: the same lecture cut into numbered pages (also the PDF pages) ---------- */
+  var pages = [], cur = 0;
+  function weight(n) { return (n.textContent || '').length + 500 * n.querySelectorAll('svg:not(.katex svg),.viz,img').length + 60 * n.querySelectorAll('.qa-item').length; }
+  function splitTheory(art) {
+    var kids = Array.prototype.slice.call(art.children), groups = [[]], w = 0;
+    kids.forEach(function (k) {
+      var kw = weight(k), head = /^H[23]$/.test(k.tagName);
+      var prev = groups[groups.length - 1], last = prev[prev.length - 1];
+      if (prev.length && !(last && /^H[23]$/.test(last.tagName)) && ((head && w > 500) || w + kw > 1300)) { groups.push([]); w = 0; }
+      groups[groups.length - 1].push(k); w += kw;
+    });
+    var at = art;
+    groups.slice(1).forEach(function (g) {
+      var c = art.cloneNode(false); c.removeAttribute('id'); g.forEach(function (k) { c.appendChild(k); }); at.after(c); at = c;
+    });
+  }
+  function keyOf(nodes) {
+    for (var i = 0; i < nodes.length; i++) { var n = nodes[i]; if (n.id) return n.id; }
+    return (nodes[0].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  }
+  function makeSheet(parent, nodes) {
+    var d = el('div', 'sheet'); parent.insertBefore(d, nodes[0]); nodes.forEach(function (n) { d.appendChild(n); });
+    d.setAttribute('data-key', keyOf(nodes));
+    d.id = 'sh-' + d.getAttribute('data-key').replace(/[^A-Za-z0-9_-]+/g, '-');
+    return d;
+  }
+  function paginate() {
+    Array.prototype.forEach.call(main.querySelectorAll(':scope > article.theory'), splitTheory);
+    var group = [], w = 0, intro = true;
+    function flush() { if (group.length) { makeSheet(main, group); group = []; w = 0; } }
+    Array.prototype.slice.call(main.children).forEach(function (k) {
+      if (k.matches('details.set')) {
+        flush(); k.open = true;
+        Array.prototype.slice.call(k.querySelectorAll(':scope > article')).forEach(function (a) { makeSheet(k, [a]); });
+        return;
+      }
+      var solo = k.matches('article.q, article.theory, .card.terms, .card.check');
+      var starts = k.matches('article, .ex-head, .card.terms, .card.need, .card.mistakes, .card.tricks');
+      if (intro && (starts || solo)) { flush(); intro = false; }
+      if (k.matches('.ex-head')) { flush(); group.push(k); return; }
+      if (solo) {
+        if (group.length && !(group.length === 1 && group[0].matches('.ex-head'))) flush();
+        group.push(k); flush(); return;
+      }
+      if (!intro && group.length && w + weight(k) > 1100) flush();
+      group.push(k); w += weight(k);
+    });
+    flush();
+    pages = Array.prototype.slice.call(main.querySelectorAll('.sheet'));
+    pages.forEach(function (p, i) { p.appendChild(el('div', 'sheetfoot', 'Page ' + (i + 1) + ' of ' + pages.length)); });
+    cur = 0; mode(get('paged', '') === '1');
+  }
+  var pager2 = $('pnav');
+  function show(i) {
+    if (!pages.length) return;
+    cur = Math.max(0, Math.min(pages.length - 1, i));
+    pages.forEach(function (p, k) { p.classList.toggle('on', k === cur); });
+    var d = pages[cur].closest('details'); if (d) d.open = true;
+    $('pnum').textContent = 'Page ' + (cur + 1) + ' / ' + pages.length;
+    loadNotes(); window.dispatchEvent(new Event('resize'));
+  }
+  function mode(on) {
+    body.classList.toggle('paged', on); $('pagemode').setAttribute('aria-pressed', on ? 'true' : 'false'); set('paged', on ? '1' : '');
+    pager2.hidden = !on;
+    if (on) { window.scrollTo(0, 0); show(cur); } else { pages.forEach(function (p) { p.classList.remove('on'); }); if (pages[cur]) loadNotes(); window.dispatchEvent(new Event('resize')); }
+  }
+  function inView() {                               /* continuous scroll: the page the teacher is looking at */
+    if (body.classList.contains('paged') || !pages.length) return;
+    var best = 0;
+    pages.forEach(function (p, i) { var r = p.getBoundingClientRect(); if (r.height && r.top < window.innerHeight * 0.45) best = i; });
+    if (best !== cur) { cur = best; loadNotes(); }
+  }
+  window.addEventListener('scroll', inView, { passive: true });
+  $('pagemode').addEventListener('click', function () { mode(!body.classList.contains('paged')); });
+  $('pprev').addEventListener('click', function () { window.scrollTo(0, 0); show(cur - 1); });
+  $('pnext').addEventListener('click', function () { window.scrollTo(0, 0); show(cur + 1); });
+  document.addEventListener('keydown', function (e) {
+    if (!body.classList.contains('paged') || (e.target.closest && e.target.closest('input,textarea,select'))) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); window.scrollTo(0, 0); show(cur + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); window.scrollTo(0, 0); show(cur - 1); }
+  });
+  /* for the PDF: every page of the lecture (or of one test) with the side notes written on it */
+  window.WHASheets = function (within) {
+    var lec = location.hash.slice(1) || 'exam';
+    return pages.filter(function (p) { return !within || within.contains(p); }).map(function (p) {
+      var id = lec + '|' + p.getAttribute('data-key'), text = get('note:' + id, '').trim(), ink = [];
+      try { ink = JSON.parse(get('ink:' + id, '[]')); } catch (e) { ink = []; }
+      var canvas = null;
+      if (ink.length && !within) {
+        var high = 40; ink.forEach(function (st) { for (var k = 1; k < st.length; k += 2) high = Math.max(high, st[k]); });
+        canvas = document.createElement('canvas'); canvas.width = 720; canvas.height = Math.ceil((high + 10) * 2); paint(canvas, 2, ink);
+      }
+      return { el: p, number: pages.indexOf(p) + 1, total: pages.length, text: within ? '' : text, drawing: canvas };
+    });
+  };
+  /* a working line that is still wider than its box gets smaller letters: never a sideways scroll bar */
+  /* nothing may scroll sideways: a maths line, table or option that is too wide is made smaller until it fits */
+  function fit(box, min) {
+    box.style.fontSize = '';
+    if (!box.clientWidth || box.scrollWidth <= box.clientWidth + 1) return;
+    var size = 1;
+    for (var n = 0; n < 7 && size > min && box.scrollWidth > box.clientWidth + 1; n++) {
+      size = Math.max(min, size * Math.max(0.75, box.clientWidth / box.scrollWidth) * 0.98);
+      box.style.fontSize = size + 'em';
+    }
+  }
+  function fitWide() {
+    Array.prototype.forEach.call(main.querySelectorAll('.kx, .tw, .table-wrap, .opt'), function (k) {
+      if (!k.closest('li.step')) fit(k, 0.55);
+    });
+    /* a long formula inside a sentence or a table cell */
+    Array.prototype.forEach.call(main.querySelectorAll('.katex'), function (k) {
+      if (k.closest('li.step, .kx, .opt')) return;
+      var holder = k.parentElement; while (holder && holder !== main && getComputedStyle(holder).display === 'inline') holder = holder.parentElement;
+      k.style.fontSize = '';
+      if (!holder || !holder.clientWidth) return;
+      var room = holder.clientWidth - 8, need = k.getBoundingClientRect().width, html = k.querySelector('.katex-html');
+      if (html) need = Math.max(need, Array.prototype.reduce.call(html.querySelectorAll(':scope > .base'), function (t, b) { return t + b.getBoundingClientRect().width; }, 0));
+      if (need > room && room > 0) k.style.fontSize = Math.max(0.45, room / need) * 1.21 * 0.98 + 'em';
+    });
+  }
+  window.WHAFit = fitWide;
+  window.addEventListener('resize', function () { setTimeout(fitWide, 60); });
+  document.addEventListener('toggle', function () { setTimeout(fitWide, 30); }, true);
+  document.addEventListener('click', function () { setTimeout(fitWide, 80); });
+
   function setup() {
     var hero = main.querySelector('.hero');
     bar.hidden = true;
@@ -105,60 +215,93 @@
       });
       set_.querySelector('summary').after(b);
     });
-    Array.prototype.forEach.call(main.querySelectorAll('.viz-svg, .trio svg, .fig svg[viewBox]'), graphTools);
+    Array.prototype.forEach.call(main.querySelectorAll('.viz-svg, svg[data-graph]'), graphTools);
+    paginate();
     loadNotes();
+    setTimeout(fitWide, 50);
     stick();
   }
 
-  /* ---------- graph tools: zoom, and a line through any two points ---------- */
+  /* ---------- graph tools: zoom, move, and lines drawn by press, drag and release ---------- */
+  var lastGraph = null;
   function graphTools(svg) {
     if (svg.__tools || svg.closest('.katex')) return;
     var base = svg.viewBox.baseVal; if (!base || !base.width) return;
     svg.__tools = true;
-    var home = [base.x, base.y, base.width, base.height], vb = home.slice(), mode = false, first = null;
+    var home = [base.x, base.y, base.width, base.height], vb = home.slice(), mode = false, start = null, live = null, lines = [];
     var layer = document.createElementNS(NS, 'g'); svg.appendChild(layer);
-    var tools = el('div', 'gtools');
+    var wrap = el('div', 'gwrap'), tools = el('div', 'gtools');
+    svg.parentNode.insertBefore(wrap, svg); wrap.appendChild(tools); wrap.appendChild(svg);
+    function view() { svg.setAttribute('viewBox', vb.join(' ')); }
     function zoom(f) {
       var w = Math.min(home[2] * 2, Math.max(home[2] / 6, vb[2] * f)), h = w * home[3] / home[2];
-      vb = [vb[0] + (vb[2] - w) / 2, vb[1] + (vb[3] - h) / 2, w, h]; svg.setAttribute('viewBox', vb.join(' '));
+      vb = [vb[0] + (vb[2] - w) / 2, vb[1] + (vb[3] - h) / 2, w, h]; view();
     }
-    function move(dx, dy) { vb[0] += dx * vb[2] / 6; vb[1] += dy * vb[3] / 6; svg.setAttribute('viewBox', vb.join(' ')); }
+    function move(dx, dy) { vb[0] += dx * vb[2] / 6; vb[1] += dy * vb[3] / 6; view(); }
     function add(tag, at) { var n = document.createElementNS(NS, tag); for (var k in at) n.setAttribute(k, at[k]); layer.appendChild(n); return n; }
-    var lineBtn = btn('gb', '╱ Line', function () { mode = !mode; first = null; lineBtn.setAttribute('aria-pressed', mode ? 'true' : 'false'); svg.classList.toggle('drawing', mode); });
-    [btn('gb', '＋', function () { zoom(0.8); }), btn('gb', '－', function () { zoom(1.25); }),
-      btn('gb', '←', function () { move(-1, 0); }), btn('gb', '→', function () { move(1, 0); }), btn('gb', '↑', function () { move(0, -1); }), btn('gb', '↓', function () { move(0, 1); }),
-      btn('gb', 'Reset', function () { vb = home.slice(); svg.setAttribute('viewBox', vb.join(' ')); }), lineBtn,
-      btn('gb', 'Clear lines', function () { layer.textContent = ''; first = null; })].forEach(function (b) { tools.appendChild(b); });
-    tools.querySelectorAll('button')[0].setAttribute('aria-label', 'Zoom in'); tools.querySelectorAll('button')[1].setAttribute('aria-label', 'Zoom out');
-    svg.parentNode.insertBefore(tools, svg);
-    svg.addEventListener('pointerdown', function (e) {
-      if (!mode) return;
-      e.stopPropagation(); e.preventDefault();
-      var m = svg.getScreenCTM(); if (!m) return;
-      var p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), r = vb[2] / 90;
-      add('circle', { cx: p.x, cy: p.y, r: r, fill: '#c2410c' });
-      if (!first) { first = p; return; }
-      add('line', { x1: first.x, y1: first.y, x2: p.x, y2: p.y, stroke: '#c2410c', 'stroke-width': r * 0.7, 'stroke-linecap': 'round' });
-      first = null;
+    function undo() { var g = lines.pop(); if (g) g.remove(); }
+    function tool(label, name, fn) { var b = btn('gb', label, fn); b.title = name; b.setAttribute('aria-label', name); tools.appendChild(b); return b; }
+    var lineBtn = tool('╱', 'Draw a line: press, drag and release', function () { mode = !mode; lineBtn.setAttribute('aria-pressed', mode ? 'true' : 'false'); svg.classList.toggle('drawing', mode); lastGraph = api; });
+    tool('↶', 'Undo the last line (Ctrl+Z)', undo);
+    tool('＋', 'Zoom in', function () { zoom(0.8); }); tool('－', 'Zoom out', function () { zoom(1.25); });
+    tool('←', 'Move left', function () { move(-1, 0); }); tool('→', 'Move right', function () { move(1, 0); });
+    tool('↑', 'Move up', function () { move(0, -1); }); tool('↓', 'Move down', function () { move(0, 1); });
+    tool('⟲', 'Start again: remove my lines and show the first view', function () { while (lines.length) undo(); vb = home.slice(); view(); });
+    var api = { undo: undo };
+    function at(e) {                                  /* the pointer in graph units, held inside the graph */
+      var m = svg.getScreenCTM(), r = svg.getBoundingClientRect();
+      var x = Math.max(r.left, Math.min(r.right, e.clientX)), y = Math.max(r.top, Math.min(r.bottom, e.clientY));
+      return new DOMPoint(x, y).matrixTransform(m.inverse());
+    }
+    wrap.addEventListener('pointerdown', function (e) {
+      if (!mode || !svg.contains(e.target)) return;
+      e.stopPropagation(); e.preventDefault(); lastGraph = api;
+      try { wrap.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+      start = at(e); var r = vb[2] / 110;
+      live = add('g', {});
+      var seg = document.createElementNS(NS, 'line'), a = document.createElementNS(NS, 'circle'), b = document.createElementNS(NS, 'circle');
+      [[seg, { x1: start.x, y1: start.y, x2: start.x, y2: start.y, stroke: '#c2410c', 'stroke-width': r * 0.8, 'stroke-linecap': 'round' }], [a, { cx: start.x, cy: start.y, r: r, fill: '#c2410c' }], [b, { cx: start.x, cy: start.y, r: r, fill: '#c2410c' }]].forEach(function (x) {
+        for (var k in x[1]) x[0].setAttribute(k, x[1][k]); live.appendChild(x[0]);
+      });
     }, true);
+    wrap.addEventListener('pointermove', function (e) {
+      if (!live) return;
+      var p = at(e); live.firstChild.setAttribute('x2', p.x); live.firstChild.setAttribute('y2', p.y);
+      live.lastChild.setAttribute('cx', p.x); live.lastChild.setAttribute('cy', p.y);
+    });
+    function end(e) {
+      if (!live) return;
+      var p = at(e);
+      if (Math.abs(p.x - start.x) + Math.abs(p.y - start.y) < vb[2] / 60) live.remove(); else lines.push(live);
+      live = null;
+    }
+    wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
   }
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && lastGraph && !(e.target.closest && e.target.closest('input,textarea'))) { e.preventDefault(); e.stopImmediatePropagation(); lastGraph.undo(); }
+  }, true);
 
   /* ---------- side notes ---------- */
   var panel = $('notes'), pad = $('pad'), cv = $('draw'), drawOn = false, current = null, saved = [];
   function strokes() { return saved; }
-  function paint(canvas, k) {
+  function paint(canvas, k, list) {
     var g = canvas.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.scale(k, k);
     g.strokeStyle = '#1d4ed8'; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
-    saved.forEach(function (s) { g.beginPath(); g.moveTo(s[0], s[1]); for (var i = 0; i < s.length; i += 2) g.lineTo(s[i], s[i + 1]); g.stroke(); });
+    (list || saved).forEach(function (s) { g.beginPath(); g.moveTo(s[0], s[1]); for (var i = 0; i < s.length; i += 2) g.lineTo(s[i], s[i + 1]); g.stroke(); });
   }
   function redraw() {                               /* strokes are kept on a 360-wide sheet, so a resize only scales them */
     var w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
     var d = window.devicePixelRatio || 1; cv.width = Math.round(w * d); cv.height = Math.round(h * d); paint(cv, d * w / 360);
   }
   function loadNotes() {
-    var id = page();
+    var lec = page(), p = pages[cur], id = lec + '|' + (p ? p.getAttribute('data-key') : '');
+    if (!p || !p.isConnected) return;
+    if (cur === 0) {                                  /* notes written before pages existed move to page 1 */
+      ['note:', 'ink:'].forEach(function (k) { var old = get(k + lec, ''); if (old && old !== '[]' && !get(k + id, '')) { set(k + id, old); set(k + lec, ''); } });
+    }
     current = id; pad.value = get('note:' + id, '');
     try { saved = JSON.parse(get('ink:' + id, '[]')); } catch (e) { saved = []; }
+    $('nt-title').textContent = 'Notes · page ' + (cur + 1);
     redraw();
   }
   pad.addEventListener('input', function () { set('note:' + current, pad.value); });
@@ -201,6 +344,12 @@
     if (list.some(function (m) { return Array.prototype.some.call(m.addedNodes, function (n) { return n.classList && n.classList.contains('hero'); }); })) setup();
   }).observe(main, { childList: true });
   /* diagrams are drawn a moment after the page */
-  setInterval(function () { Array.prototype.forEach.call(main.querySelectorAll('.viz-svg'), graphTools); }, 700);
+  setInterval(function () { Array.prototype.forEach.call(main.querySelectorAll('.viz-svg, svg[data-graph]'), graphTools); }, 700);
   if (main.querySelector('.hero')) setup();
 })();
+
+/* side notes need room: on a narrow screen the lecture list steps aside so that steps stay on one line */
+document.getElementById('sidenotes').addEventListener('click', function () {
+  if (window.innerWidth < 1500) document.body.classList.remove('side-open');
+  setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 60);
+}, true);

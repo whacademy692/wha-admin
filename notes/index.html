@@ -7,32 +7,34 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'">
 <title>Teacher Notes · W.H. Academy</title>
 <link rel="icon" href="../favicon.png">
-<link rel="stylesheet" href="../assets/vendor/katex/katex.min.css?v=20270101">
+<link rel="stylesheet" href="../assets/vendor/katex/katex.min.css?v=20270103">
 <link rel="stylesheet" href="anim/anim-vars.css">
 <link rel="stylesheet" href="anim/anim.css">
 <link rel="stylesheet" href="viz.css">
 <link rel="stylesheet" href="ex-pen.css">
-<link rel="stylesheet" href="notes.css?v=20270101">
-<link rel="stylesheet" href="features.css?v=20270101">
+<link rel="stylesheet" href="notes.css?v=20270103">
+<link rel="stylesheet" href="features.css?v=20270103">
 </head>
 <body>
 <div class="top">
-  <a class="tb" id="back" href="../index.html">← Dashboard</a>
   <img class="logo" src="../assets/logo-mark.webp" alt="W.H. Academy">
-  <button type="button" id="menu" class="tb" aria-controls="side">☰ Lectures</button>
+  <button type="button" id="menu" class="tb" aria-controls="side">☰</button>
+  <a class="tb" id="back" href="../index.html" title="Back to dashboard" aria-label="Back to dashboard">⌂</a>
   <b class="brand" id="ttl">Teacher Notes</b>
   <span class="sp"></span>
   <button type="button" class="tb" id="smaller" aria-label="Smaller text">A−</button>
   <button type="button" class="tb" id="bigger" aria-label="Bigger text">A+</button>
-  <button type="button" class="tb" id="align" aria-pressed="false" title="Align solutions to the left">⇤ Left</button>
-  <select class="tb" id="theme" aria-label="Theme"><option value="indigo">Indigo</option><option value="teal">Teal</option><option value="plum">Plum</option><option value="sand">Sand</option></select>
-  <button type="button" class="tb" id="full" aria-label="Full screen">⛶ Full screen</button>
-  <button type="button" class="tb" id="sidenotes" aria-pressed="false">✎ Side notes</button>
+  <button type="button" class="tb" id="align" aria-pressed="false" title="Align solutions to the left">⇤</button>
+  <button type="button" class="tb" id="theme" aria-label="Change theme">◐</button>
+  <button type="button" class="tb" id="pagemode" aria-pressed="false" title="One page at a time" aria-label="One page at a time">▤</button>
+  <button type="button" class="tb" id="full" aria-label="Full screen" title="Full screen">⛶</button>
+  <button type="button" class="tb" id="sidenotes" aria-pressed="false" title="Side notes" aria-label="Side notes">✎</button>
 </div>
 <nav id="side" aria-label="Lectures"></nav>
 <div id="stick" hidden></div>
+<div id="pnav" hidden><button type="button" class="nb" id="pprev" aria-label="Previous page">‹</button><b id="pnum"></b><button type="button" class="nb" id="pnext" aria-label="Next page">›</button></div>
 <aside id="notes" hidden aria-label="Side notes"><div id="grip" role="separator" aria-orientation="vertical" aria-label="Drag to change width" tabindex="0">⇔</div>
-<div class="nt-bar"><b>Side notes</b><button type="button" class="nb" id="nt-draw" aria-pressed="false">✎ Draw</button><button type="button" class="nb" id="nt-undo">↶ Undo</button><button type="button" class="nb" id="nt-clear">Clear</button><button type="button" class="nb" id="nt-close" aria-label="Close side notes">✕</button></div>
+<div class="nt-bar"><b id="nt-title">Notes</b><button type="button" class="nb" id="nt-draw" aria-pressed="false">✎ Draw</button><button type="button" class="nb" id="nt-undo">↶ Undo</button><button type="button" class="nb" id="nt-clear">Clear</button><button type="button" class="nb" id="nt-close" aria-label="Close side notes">✕</button></div>
 <div class="nt-sheet"><textarea id="pad" placeholder="Type your notes here…" spellcheck="false"></textarea><canvas id="draw"></canvas></div></aside>
 <main id="main-content"><p class="loading">Loading notes…</p></main>
 <div id="pager"><button type="button" class="btn ghost" id="prev">← Previous</button><button type="button" class="btn" id="next">Next →</button></div>
@@ -42,10 +44,11 @@
 <script src="anim/anim-engine.js"></script>
 <script src="anim/anim-shapes.js"></script>
 <script src="anim/anim-ui.js"></script>
-<script src="viz.js?v=20270101"></script>
-<script src="mathfix.js?v=20270101"></script>
-<script src="notes.js?v=20270101"></script>
-<script src="ex-pen.js?v=20270101"></script>
-<script src="features.js?v=20270101"></script>
+<script src="viz.js?v=20270103"></script>
+<script src="mathfix.js?v=20270103"></script>
+<script src="notes.js?v=20270103"></script>
+<script src="ex-pen.js?v=20270103"></script>
+<script src="figs.js?v=20270103"></script>
+<script src="features.js?v=20270103"></script>
 </body>
 </html>

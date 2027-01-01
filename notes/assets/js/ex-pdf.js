@@ -161,7 +161,7 @@
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
     obj(2, '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + kids + '] >>');
     pages.forEach(function (p, i) {
-      var n = 3 + i * 3, W = 595.28, H = Math.round(W * p.h / p.w * 100) / 100;
+      var n = 3 + i * 3, W = p.w > p.h ? 841.89 : 595.28, H = Math.round(W * p.h / p.w * 100) / 100;
       var draw = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
       obj(n, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + (n + 2) + ' 0 R >> >> /Contents ' + (n + 1) + ' 0 R >>');
       obj(n + 1, '<< /Length ' + draw.length + ' >>', draw);
@@ -290,5 +290,80 @@
     });
   }
 
-  window.WHAPdf = { save: save };
+  /* ---------------------------------------------------------------- landscape pages ("slides"), notes beside their page */
+  function wrap(g, text, width) {
+    var out = [];
+    String(text).split('\n').forEach(function (par) {
+      var lineText = '';
+      par.split(/(\s+)/).forEach(function (word) {
+        while (g.measureText(word).width > width) { var k = word.length - 1; while (k > 1 && g.measureText(word.slice(0, k)).width > width) k--; if (lineText.trim()) out.push(lineText); out.push(word.slice(0, k)); lineText = ''; word = word.slice(k); }
+        if (g.measureText(lineText + word).width > width && lineText.trim()) { out.push(lineText); lineText = word.trim() ? word : ''; } else lineText += word;
+      });
+      out.push(lineText);
+    });
+    return out;
+  }
+  /** opts: sheets [{el, number, total, text, drawing (canvas or null)}], ink, name, title, progress */
+  function saveSlides(opts) {
+    var M = 24, HEAD = 40, GAP = 20, pages = [], scale = opts.sheets.length > 10 ? 1.4 : 1.8;
+    var bg = pageBg(), color = getComputedStyle(document.body).color;
+    function one(css, sheet, n) {
+      var el = sheet.el, er = el.getBoundingClientRect(), cw = Math.ceil(er.width);
+      var blocks = blocksOf(el, 500, [], 0); if (!blocks.length) return Promise.resolve();
+      var top0 = Math.min.apply(null, blocks.map(function (b) { return b.r.top; }));
+      var bottom = Math.max.apply(null, blocks.map(function (b) { return b.r.bottom; }));
+      var ink = (opts.ink || []).filter(function (it) { var x = (it.box[0] + it.box[2]) / 2, y = (it.box[1] + it.box[3]) / 2; return x >= er.left - 40 && x <= er.right + 40 && y >= er.top && y < er.bottom; });
+      ink.forEach(function (it) { bottom = Math.max(bottom, it.box[3]); });
+      var total = bottom - top0, side = sheet.text || sheet.drawing ? Math.round(cw * 0.42) : 0;
+      var W = cw + M * 2 + (side ? side + GAP : 0), H = Math.round(W / 1.414), room = H - M * 2 - HEAD;
+      var k = total <= room ? 1 : (total * 0.62 <= room ? room / total : 1);
+      var spans = solidSpans({ top: top0, items: blocks }), cuts = [0], at = 0;
+      /* a figure is never cut in two */
+      Array.prototype.forEach.call(el.querySelectorAll('.gfig, .lab, .fig'), function (h) { var r = h.getBoundingClientRect(); if (r.height && r.height * k < room) spans.push([r.top - top0, r.bottom - top0]); });
+      /* a heading is never left alone at the foot of a page */
+      Array.prototype.forEach.call(el.querySelectorAll('dt, h2, h3, h4, h5'), function (h) { var r = h.getBoundingClientRect(); if (r.height) spans.push([r.top - top0, r.bottom - top0 + 30]); });
+      while ((total - at) * k > room + 1) { var end = cleanCut(spans, at + room / k, at + room / k * 0.35); cuts.push(end); at = end; }
+      cuts.push(total);
+      return Promise.all(blocks.map(function (b) { return picture(b, css).catch(function () { return null; }); })).then(function (shots) {
+        var measure = document.createElement('canvas').getContext('2d'); measure.font = '500 17px system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+        var notes = sheet.text ? wrap(measure, sheet.text, side - 16) : [], drawing = sheet.drawing, part = 0, count = cuts.length - 1;
+        while (part < count || notes.length || drawing) {
+          var c = document.createElement('canvas'); c.width = Math.round(W * scale); c.height = Math.round(H * scale);
+          var g = c.getContext('2d'); g.scale(scale, scale);
+          g.fillStyle = bg; g.fillRect(0, 0, W, H);
+          g.fillStyle = color; g.textBaseline = 'middle'; g.font = '800 18px system-ui, "Segoe UI", Roboto, Arial, sans-serif'; g.fillText('W.H. Academy', M, M + 8);
+          g.font = '600 15px system-ui, "Segoe UI", Roboto, Arial, sans-serif'; g.textAlign = 'right';
+          g.fillText((opts.title ? opts.title + ' · ' : '') + 'Page ' + sheet.number + ' of ' + sheet.total + (part ? ' (continued)' : ''), W - M, M + 8); g.textAlign = 'left';
+          g.strokeStyle = '#4f46e5'; g.lineWidth = 2; g.beginPath(); g.moveTo(M, M + 24); g.lineTo(W - M, M + 24); g.stroke();
+          if (part < count) {
+            var from = cuts[part], len = cuts[part + 1] - from;
+            g.save(); g.translate(M + (cw - cw * k) / 2, M + HEAD); g.scale(k, k); g.beginPath(); g.rect(-8, 0, cw + 16, len); g.clip(); g.translate(0, -from);
+            blocks.forEach(function (b, i) { if (shots[i]) g.drawImage(shots[i], 0, 0, b.r.width, Math.ceil(b.r.height), b.r.left - er.left, b.r.top - top0, b.r.width, Math.ceil(b.r.height)); });
+            g.translate(-er.left, -top0); ink.forEach(function (it) { it.draw(g); });
+            g.restore();
+          }
+          if (side) {
+            var x = M + cw + GAP, y = M + HEAD + 12;
+            g.fillStyle = '#fffbeb'; g.fillRect(x, M + HEAD, side, room); g.strokeStyle = '#f59e0b'; g.lineWidth = 2; g.strokeRect(x, M + HEAD, side, room);
+            g.fillStyle = '#92400e'; g.font = '800 16px system-ui, "Segoe UI", Roboto, Arial, sans-serif'; g.fillText('Notes', x + 10, y); y += 28;
+            g.fillStyle = '#0f172a'; g.font = '500 17px system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+            while (notes.length && y < M + HEAD + room - 12) { g.fillText(notes.shift(), x + 10, y); y += 24; }
+            if (drawing && !notes.length) {
+              var dh = drawing.height * (side - 8) / drawing.width, left = M + HEAD + room - y - 6;
+              if (dh <= left || left > room * 0.55) { var s = Math.min(1, left / dh); g.drawImage(drawing, x + 4, y, (side - 8) * s, dh * s); drawing = null; }
+            }
+          }
+          pages.push({ w: c.width, h: c.height, jpg: jpegBytes(c) });
+          c.width = c.height = 0; part++;
+        }
+      });
+    }
+    return pageCss().then(function (css) {
+      return opts.sheets.reduce(function (chain, sheet, n) {
+        return chain.then(function () { if (opts.progress) opts.progress(n, opts.sheets.length); return one(css, sheet, n); });
+      }, Promise.resolve());
+    }).then(function () { download(pdfBlob(pages), opts.name); return pages.length; });
+  }
+
+  window.WHAPdf = { save: save, saveSlides: saveSlides };
 })();

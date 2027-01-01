@@ -37,12 +37,32 @@
   function fitStep(el, max) {
     var L = window.WHAMath.layout(el.getAttribute('data-src'), el.getAttribute('data-title'));
     var probe = document.createElement('div'); probe.className = 'math probe'; el.parentNode.parentNode.parentNode.appendChild(probe);
-    var out = [];
-    function ok(src) { var d = tex(probe, src), fits = !wide(d, max); probe.removeChild(d); return fits; }
+    var out = [], scale = 1;
+    function ratio(src) {                              /* how much wider than the box this line is (1 = fits) */
+      var d = tex(probe, src), w = 0;
+      Array.prototype.forEach.call(d.querySelectorAll('.katex-html'), function (k) {
+        var sum = 0;                                  /* pieces are added up: a long line may have wrapped in the probe */
+        Array.prototype.forEach.call(k.querySelectorAll('.base'), function (b) { sum += b.getBoundingClientRect().width; });
+        w = Math.max(w, sum);
+      });
+      probe.removeChild(d); return w / Math.max(1, max - 6);
+    }
+    function ok(src) { var x = ratio(src); if (x <= 1.4) { if (x > 1) scale = Math.min(scale, 0.98 / x); return true; } return false; }
+    /* a line "left = right" that does not fit is broken once, before the "=", instead of at every sign */
+    function line(m, fallback) {
+      if (ok(m)) return m;
+      if (m.indexOf('\\\\') < 0 && m.split('&=').length === 2) {
+        var two = m.replace('\\begin{aligned}', '\\begin{aligned}&').replace('&=', '\\\\[6pt]&=');
+        if (ok(two)) return two;
+      }
+      return fallback;
+    }
     if (!L) out = null;
     else if (L.whole) out = ok(L.merged[0]) ? L.merged : L.original;
     else if (L.single && ok(L.merged[0])) out = L.merged;
-    else (L.single ? L.parts : L.merged).forEach(function (m, i) { out.push(ok(m) ? m : L.original[i]); });
+    else (L.single ? L.parts : L.merged).forEach(function (m, i) { out.push(line(m, L.original[i])); });
+    if (out) out.forEach(function (q) { var x = ratio(q); if (x > 1) scale = Math.min(scale, 0.98 / x); });
+    el.style.fontSize = scale < 1 ? Math.max(0.6, scale) + 'em' : '';
     probe.parentNode.removeChild(probe);
     el.textContent = '';
     if (out) out.forEach(function (s) { tex(el, s); }); else { el.textContent = el.getAttribute('data-src'); typeset(el); }
