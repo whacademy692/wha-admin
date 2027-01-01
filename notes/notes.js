@@ -29,14 +29,14 @@
 
   /* Solution steps: joined when there is room, short lines when there is not. */
   function tex(host, src) {
-    var d = document.createElement('div'); d.className = 'blk';
+    var d = host.ownerDocument.createElement('div'); d.className = 'blk';
     try { window.katex.render(window.WHAMath.sizeBrackets(src), d, { displayMode: true, throwOnError: false }); } catch (e) { d.textContent = src; }
     host.appendChild(d); return d;
   }
   function wide(d, max) { var k = d.querySelector('.katex-html'); return k && k.getBoundingClientRect().width > max + 1; }
   function fitStep(el, max) {
     var L = window.WHAMath.layout(el.getAttribute('data-src'), el.getAttribute('data-title'));
-    var probe = document.createElement('div'); probe.className = 'math probe'; el.parentNode.parentNode.parentNode.appendChild(probe);
+    var probe = el.ownerDocument.createElement('div'); probe.className = 'math probe'; el.parentNode.parentNode.parentNode.appendChild(probe);
     var out = [], scale = 1;
     function ratio(src) {                              /* how much wider than the box this line is (1 = fits) */
       var d = tex(probe, src), w = 0;
@@ -67,6 +67,7 @@
     el.textContent = '';
     if (out) out.forEach(function (s) { tex(el, s); }); else { el.textContent = el.getAttribute('data-src'); typeset(el); }
   }
+  window.WHAFitStep = fitStep;
   var fitted = 0;
   function fitAll(force) {
     document.body.classList.toggle('has-refs', main.clientWidth >= 860);

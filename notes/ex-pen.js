@@ -251,6 +251,18 @@
     return out;
   }
 
+  /* the same ink placed on another copy of the page (the PDF's hidden page) */
+  function inkIn(find) {
+    var out = [];
+    objs.forEach(function (o) {
+      var el = o.a ? find(o.a) : null; if (!el) return;
+      var r = el.getBoundingClientRect(); if (!r.width) return;
+      var so = toScreen(o, { ox: r.left, oy: r.top, s: r.width / (o.w0 || r.width) });
+      out.push({ draw: function (g) { paint(g, so, true); paint(g, so, false); } });
+    });
+    return S.hidden ? [] : out;
+  }
+
   /* ---------------------------------------------------------------- shapes from a drag */
   function polyFromBox(kind, x0, y0, x1, y1) {
     var dx = x1 - x0, dy = y1 - y0, x, y, w, hh;
@@ -1294,6 +1306,7 @@
     });
   }
   function savePdfPage(questionOnly, target, title) {
+    if (window.WHANotesPdf && !target) { window.WHANotesPdf.open(); return; }   /* the notes have their own PDF window */
     if (pdfBusy) return;
     endText(true); sel = []; selEdge = -1; fr = {}; invalidate(); refreshBar();
     var card = target || null;
@@ -1382,7 +1395,7 @@
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
     refreshBar();
     route();
-    window.WHAExPen = { objects: function () { return objs; }, state: S, selected: function () { return sel; }, ready: function () { return ready; },
+    window.WHAExPen = { inkIn: inkIn, objects: function () { return objs; }, state: S, selected: function () { return sel; }, ready: function () { return ready; },
       savePdf: function (target, title) { savePdfPage(false, target, title); }, pdfBusy: function () { return pdfBusy; } };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

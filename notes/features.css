@@ -125,3 +125,20 @@ body.pdfing #main-content .figsvg{max-width:430px!important}
 #main-content .cmp-table{table-layout:fixed;width:100%;min-width:0;font-size:.78em}#main-content .cmp-table th,#main-content .cmp-table td{padding:4px;overflow-wrap:anywhere;white-space:normal}}
 #main-content li.step .math .katex,#main-content li.step .math .base{white-space:nowrap}
 #pnav{z-index:2147483600!important}
+/* pen colours, pen sizes, ruled lines */
+.nt-pen{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px 6px 18px;border-bottom:1px solid var(--line)}
+.sw{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #cbd5e1;padding:0}
+.sw[aria-pressed=true]{box-shadow:0 0 0 3px #f59e0b}
+.sz{width:34px;height:30px;padding:0;display:inline-grid;place-items:center}.sz i{display:block;border-radius:50%;background:currentColor}
+#notes.lined #pad{line-height:36px;padding-top:8px;background:#fff repeating-linear-gradient(transparent 0 28px,#c7d2fe 28px 29px,transparent 29px 36px) 0 8px/100% 36px;background-attachment:local}
+/* download window */
+.pd-back{position:fixed;inset:0;z-index:2147483640;background:rgba(15,23,42,.55);display:grid;place-items:center;padding:12px}
+.pd{background:#fff;color:#0f172a;border-radius:18px;width:min(520px,100%);max-height:calc(100vh - 24px);display:flex;flex-direction:column;padding:16px 18px;font-size:15px;line-height:1.5}
+.pd-head{display:flex;justify-content:space-between;align-items:center}.pd-head h3{margin:0;font-size:19px}
+.pd-body{overflow-y:auto;min-height:0}
+.pd fieldset{border:1px solid var(--line);border-radius:12px;margin:10px 0 0;padding:6px 12px 10px;min-width:0}.pd legend{font-weight:800;font-size:13px;color:var(--indigo)}
+.pd-row{display:flex;gap:8px;align-items:flex-start;padding:3px 0;cursor:pointer}.pd-row input{margin-top:4px;accent-color:var(--indigo)}
+.pd-in{width:100%;font:600 16px var(--font-body);padding:7px 10px;border:1.5px solid var(--line);border-radius:10px;margin:4px 0}
+.pd-list{max-height:150px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:2px 8px;font-size:14px}
+.pd-list .pd-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pd-msg{margin:8px 0;min-height:1.5em;font-weight:600;color:#3730a3}.pd-msg.bad{color:#be123c}

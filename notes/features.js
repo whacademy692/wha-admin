@@ -50,15 +50,8 @@
     list.forEach(function (x) { nav.appendChild(btn('jump' + (/^Ex|^Review/.test(x[0]) ? ' ex' : x[0] === 'Tips' ? ' tip' : ''), x[0], function () { jumpTo(x[1]); })); });
     hero.after(nav);
   }
-  function pdf(target, label) {
-    var pen = window.WHAExPen;
-    if (!pen || !pen.savePdf) return;
-    pen.savePdf(target, label);
-  }
-  function lecturePdf() {
-    var h = main.querySelector('.hero h1');
-    pdf(null, h ? h.textContent : 'Notes');
-  }
+  function lecturePdf() { window.WHANotesPdf.open(); }
+  $('dlpdf').addEventListener('click', lecturePdf);
 
   /* ---------- pages: the same lecture cut into numbered pages (also the PDF pages) ---------- */
   var pages = [], cur = 0;
@@ -142,17 +135,13 @@
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); window.scrollTo(0, 0); show(cur - 1); }
   });
   /* for the PDF: every page of the lecture (or of one test) with the side notes written on it */
+  window.WHACurrentPage = function () { return cur; };
   window.WHASheets = function (within) {
-    var lec = location.hash.slice(1) || 'exam';
+    var lec = page();
     return pages.filter(function (p) { return !within || within.contains(p); }).map(function (p) {
-      var id = lec + '|' + p.getAttribute('data-key'), text = get('note:' + id, '').trim(), ink = [];
+      var id = lec + '|' + p.getAttribute('data-key'), ink = [];
       try { ink = JSON.parse(get('ink:' + id, '[]')); } catch (e) { ink = []; }
-      var canvas = null;
-      if (ink.length && !within) {
-        var high = 40; ink.forEach(function (st) { for (var k = 1; k < st.length; k += 2) high = Math.max(high, st[k]); });
-        canvas = document.createElement('canvas'); canvas.width = 720; canvas.height = Math.ceil((high + 10) * 2); paint(canvas, 2, ink);
-      }
-      return { el: p, number: pages.indexOf(p) + 1, total: pages.length, text: within ? '' : text, drawing: canvas };
+      return { el: p, number: pages.indexOf(p) + 1, total: pages.length, text: get('note:' + id, '').replace(/\s+$/, ''), strokes: ink, width: +get('nw', 360), lineHeight: linesOn() ? 36 : 28.8 };
     });
   };
   /* a working line that is still wider than its box gets smaller letters: never a sideways scroll bar */
@@ -166,14 +155,15 @@
       box.style.fontSize = size + 'em';
     }
   }
-  function fitWide() {
-    Array.prototype.forEach.call(main.querySelectorAll('.kx, .tw, .table-wrap, .opt'), function (k) {
+  function fitWide(within) {
+    var root = within && within.nodeType === 1 ? within : main, view = root.ownerDocument.defaultView;
+    Array.prototype.forEach.call(root.querySelectorAll('.kx, .tw, .table-wrap, .opt'), function (k) {
       if (!k.closest('li.step')) fit(k, 0.55);
     });
     /* a long formula inside a sentence or a table cell */
-    Array.prototype.forEach.call(main.querySelectorAll('.katex'), function (k) {
+    Array.prototype.forEach.call(root.querySelectorAll('.katex'), function (k) {
       if (k.closest('li.step, .kx, .opt')) return;
-      var holder = k.parentElement; while (holder && holder !== main && getComputedStyle(holder).display === 'inline') holder = holder.parentElement;
+      var holder = k.parentElement; while (holder && holder !== root && view.getComputedStyle(holder).display === 'inline') holder = holder.parentElement;
       k.style.fontSize = '';
       if (!holder || !holder.clientWidth) return;
       var room = holder.clientWidth - 8, need = k.getBoundingClientRect().width, html = k.querySelector('.katex-html');
@@ -182,7 +172,7 @@
     });
   }
   window.WHAFit = fitWide;
-  window.addEventListener('resize', function () { setTimeout(fitWide, 60); });
+  window.addEventListener('resize', function () { setTimeout(fitWide, 60); });   /* the event argument is not a root: fitWide ignores it */
   document.addEventListener('toggle', function () { setTimeout(fitWide, 30); }, true);
   document.addEventListener('click', function () { setTimeout(fitWide, 80); });
 
@@ -206,13 +196,7 @@
     });
     /* each scenario test gets its own question paper PDF */
     Array.prototype.forEach.call(main.querySelectorAll('details.set'), function (set_) {
-      var b = btn('btn ghost setpdf', '⬇ PDF of this test (questions only)', function () {
-        Array.prototype.forEach.call(set_.querySelectorAll('.sol'), function (s) { s.hidden = true; });
-        Array.prototype.forEach.call(set_.querySelectorAll('.opt'), function (o) { o.classList.remove('ok', 'no'); });
-        b.hidden = true;
-        pdf(set_, set_.querySelector('summary').textContent);
-        var t = setInterval(function () { if (!window.WHAExPen.pdfBusy()) { clearInterval(t); b.hidden = false; } }, 400);
-      });
+      var b = btn('btn ghost setpdf', '⬇ PDF of this test (questions only)', function () { window.WHANotesPdf.test(set_, b); });
       set_.querySelector('summary').after(b);
     });
     Array.prototype.forEach.call(main.querySelectorAll('.viz-svg, svg[data-graph]'), graphTools);
@@ -229,7 +213,7 @@
     var base = svg.viewBox.baseVal; if (!base || !base.width) return;
     svg.__tools = true;
     var home = [base.x, base.y, base.width, base.height], vb = home.slice(), mode = false, start = null, live = null, lines = [];
-    var layer = document.createElementNS(NS, 'g'); svg.appendChild(layer);
+    var layer = document.createElementNS(NS, 'g'); layer.setAttribute('class', 'mylines'); svg.appendChild(layer);
     var wrap = el('div', 'gwrap'), tools = el('div', 'gtools');
     svg.parentNode.insertBefore(wrap, svg); wrap.appendChild(tools); wrap.appendChild(svg);
     function view() { svg.setAttribute('viewBox', vb.join(' ')); }
@@ -283,16 +267,52 @@
 
   /* ---------- side notes ---------- */
   var panel = $('notes'), pad = $('pad'), cv = $('draw'), drawOn = false, current = null, saved = [];
-  function strokes() { return saved; }
-  function paint(canvas, k, list) {
-    var g = canvas.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.scale(k, k);
-    g.strokeStyle = '#1d4ed8'; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
-    (list || saved).forEach(function (s) { g.beginPath(); g.moveTo(s[0], s[1]); for (var i = 0; i < s.length; i += 2) g.lineTo(s[i], s[i + 1]); g.stroke(); });
+  /* A stroke is either the old form [x,y,x,y...] (blue, drawn on a 360-wide sheet, kept exactly as it was)
+     or {p:[x,y,...], c:colour, w:width} in screen pixels, so that writing stays on the ruled lines. */
+  var INKS = [['#1d4ed8', 'Blue'], ['#111827', 'Black'], ['#dc2626', 'Red'], ['#15803d', 'Green'], ['#7c3aed', 'Purple'], ['#ea580c', 'Orange']];
+  var SIZES = [[1.6, 'Thin'], [2.6, 'Medium'], [5, 'Thick']];
+  function reach(list) { var x = 0; list.forEach(function (s) { if (s.p) for (var i = 0; i < s.p.length; i += 2) x = Math.max(x, s.p[i] + 4); }); return x; }
+  function shrink(list, width) { var x = reach(list); return x > width ? width / x : 1; }
+  function inkBottom(list, width) {
+    var f = shrink(list, width), h = 0;
+    list.forEach(function (s) { var p = s.p || s, k = s.p ? f : width / 360; for (var i = 1; i < p.length; i += 2) h = Math.max(h, p[i] * k + 4); });
+    return h;
   }
-  function redraw() {                               /* strokes are kept on a 360-wide sheet, so a resize only scales them */
+  function paintInk(g, list, width) {
+    var f = shrink(list, width);
+    list.forEach(function (s) {
+      var p = s.p || s, k = s.p ? f : width / 360;
+      g.save(); g.scale(k, k); g.strokeStyle = s.c || '#1d4ed8'; g.lineWidth = s.w || 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(p[0], p[1]); for (var i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); g.restore();
+    });
+  }
+  function linesOn() { return get('lines', '') === '1'; }
+  window.WHAInk = { paint: paintInk, bottom: inkBottom, linesOn: linesOn };
+  function redraw() {
     var w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
-    var d = window.devicePixelRatio || 1; cv.width = Math.round(w * d); cv.height = Math.round(h * d); paint(cv, d * w / 360);
+    var d = window.devicePixelRatio || 1; cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+    var g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); paintInk(g, saved, w);
   }
+  function inkColor() { var c = get('inkc', ''); return INKS.some(function (x) { return x[0] === c; }) ? c : INKS[0][0]; }
+  function inkSize() { var w = +get('inkw', 0); return SIZES.some(function (x) { return x[0] === w; }) ? w : SIZES[1][0]; }
+  var penbar = el('div', 'nt-pen');
+  function marks() {
+    Array.prototype.forEach.call(penbar.querySelectorAll('[data-ink]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-ink') === inkColor() ? 'true' : 'false'); });
+    Array.prototype.forEach.call(penbar.querySelectorAll('[data-size]'), function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-size') === inkSize() ? 'true' : 'false'); });
+    var on = linesOn(); panel.classList.toggle('lined', on); lineBtn2.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  INKS.forEach(function (x) {
+    var b = btn('sw', '', function () { set('inkc', x[0]); marks(); if (!drawOn) drawMode(true); });
+    b.setAttribute('data-ink', x[0]); b.style.background = x[0]; b.title = x[1] + ' pen'; b.setAttribute('aria-label', x[1] + ' pen'); penbar.appendChild(b);
+  });
+  SIZES.forEach(function (x) {
+    var b = btn('nb sz', '', function () { set('inkw', x[0]); marks(); if (!drawOn) drawMode(true); });
+    b.setAttribute('data-size', x[0]); b.title = x[1] + ' pen'; b.setAttribute('aria-label', x[1] + ' pen');
+    var dot = el('i'); dot.style.width = dot.style.height = Math.round(x[0] * 2.4) + 'px'; b.appendChild(dot); penbar.appendChild(b);
+  });
+  var lineBtn2 = btn('nb', '☰ Lines', function () { set('lines', linesOn() ? '' : '1'); marks(); redraw(); });
+  lineBtn2.title = 'Ruled lines on or off'; penbar.appendChild(lineBtn2);
+  panel.querySelector('.nt-bar').after(penbar);
   function loadNotes() {
     var lec = page(), p = pages[cur], id = lec + '|' + (p ? p.getAttribute('data-key') : '');
     if (!p || !p.isConnected) return;
@@ -305,10 +325,16 @@
     redraw();
   }
   pad.addEventListener('input', function () { set('note:' + current, pad.value); });
-  function point(e) { var r = cv.getBoundingClientRect(), k = 360 / r.width; return [Math.round((e.clientX - r.left) * k), Math.round((e.clientY - r.top) * k)]; }
+  function point(e) { var r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) * 10) / 10, Math.round((e.clientY - r.top) * 10) / 10]; }
   var stroke = null;
-  cv.addEventListener('pointerdown', function (e) { if (!drawOn) return; e.preventDefault(); cv.setPointerCapture(e.pointerId); stroke = point(e); saved.push(stroke); redraw(); });
-  cv.addEventListener('pointermove', function (e) { if (!stroke) return; Array.prototype.push.apply(stroke, point(e)); redraw(); });
+  cv.addEventListener('pointerdown', function (e) { if (!drawOn) return; e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    var pt = point(e), f = shrink(saved, cv.clientWidth); stroke = { p: [pt[0] / f, pt[1] / f], c: inkColor(), w: inkSize() }; saved.push(stroke); redraw();
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!stroke) return;
+    var pt = point(e), f = shrink(saved, cv.clientWidth);
+    stroke.p.push(pt[0] / f, pt[1] / f); redraw();
+  });
   function lift() { if (!stroke) return; stroke = null; set('ink:' + current, JSON.stringify(saved)); }
   cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
   function drawMode(on) { drawOn = on; panel.classList.toggle('draw', on); $('nt-draw').setAttribute('aria-pressed', on ? 'true' : 'false'); $('nt-draw').textContent = on ? '⌨ Type' : '✎ Draw'; redraw(); }
@@ -338,6 +364,7 @@
     e.preventDefault(); window.dispatchEvent(new Event('resize'));
   });
   width(+get('nw', 360));
+  marks();
 
   /* notes.js replaces the page; set it up again each time */
   new MutationObserver(function (list) {
