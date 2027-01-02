@@ -11,7 +11,7 @@
   function sizeBrackets(tex) {
     if (/\\(left|right)\./.test(tex)) return tex;          // one-sided pairs split over lines: leave as written
     var s = String(tex).replace(/\\(left|right|bigl|bigr|Bigl|Bigr|biggl|biggr|Biggl|Biggr|big|Big|bigg|Bigg)(?![a-zA-Z])\s*(?=[()\[\]]|\\[{}])/g, '\u0001$1\u0002');
-    var tok = [], re = /\u0001([a-zA-Z]+)\u0002|\\text[a-z]{0,2}\{[^{}]*\}|\\\\|\\\{|\\\}|\\[a-zA-Z]+|\\.|[\s\S]/g, m, pre = '';
+    var tok = [], re = /\u0001([a-zA-Z]+)\u0002|\\text[a-z]{0,2}\{[^{}]*\}|\\\\(?:\s*\[-?[\d.]+(?:pt|em|ex|mu)\])?|\\\{|\\\}|\\[a-zA-Z]+|\\.|[\s\S]/g, m, pre = '';
     while ((m = re.exec(s))) {
       if (m[1]) { pre = '\\' + m[1]; continue; }
       tok.push({ v: m[0], pre: pre }); pre = '';
@@ -34,8 +34,12 @@
       done.forEach(function (q) { if (q.a > p[0] && q.b < p[1]) level = Math.max(level, q.level + 1); });
       done.push({ a: p[0], b: p[1], level: level });
       var o, c;
-      if (tall && level === 1) { o = '\\left'; c = '\\right'; }
-      else if (tall) { o = level > 2 ? '\\Biggl' : '\\biggl'; c = level > 2 ? '\\Biggr' : '\\biggr'; }
+      // a matrix or other block inside can be any height: only a stretching pair covers it
+      // \left ... \right cannot run across a line break, so a bracket that does keeps a fixed size
+      var flat = inner, was; do { was = flat; flat = flat.replace(/\\begin\{(\w+\*?)\}(?:(?!\\begin\{)[\s\S])*?\\end\{\1\}/g, ' '); } while (flat !== was);
+      var split = /\\\\|&/.test(flat);
+      if (tall && !split && (level === 1 || inner.indexOf('\\begin{') >= 0)) { o = '\\left'; c = '\\right'; }
+      else if (tall) { o = level > 2 || (split && inner.indexOf('\\begin{') >= 0) ? '\\Biggl' : '\\biggl'; c = o === '\\Biggl' ? '\\Biggr' : '\\biggr'; }
       else { var z = SIZES[Math.min(level, 4)]; o = z[0]; c = z[1]; }
       tok[p[0]].pre = o; tok[p[1]].pre = c; tok[p[0]].sized = tok[p[1]].sized = true;
     });

@@ -4,7 +4,8 @@
   'use strict';
   var CHAPTERS = [
     { n: 1, key: 'c11m-ch1', title: 'Complex Numbers', about: 'Argand plane, polar form, equations', sign: 'z = x + iy' },
-    { n: 2, key: 'c11m-ch2', title: 'Matrices and Determinants', about: 'Determinants, rank, inverse, linear systems', sign: '|A| ≠ 0' }];
+    { n: 2, key: 'c11m-ch2', title: 'Matrices and Determinants', about: 'Determinants, rank, inverse, linear systems', sign: '|A| ≠ 0' },
+    { n: 3, key: 'c11m-ch3', title: 'Vectors', about: 'Dot and cross product, volume, applications', sign: 'a⃗ · b⃗' }];
   var $ = function (id) { return document.getElementById(id); };
   var main = $('main-content'), side = $('side'), data = null, anims = null, cur = -1;
   /* the chapter is in the address (?c=2), so the pen's ink, which is keyed by address, never mixes between chapters */
@@ -73,15 +74,85 @@
   function wide(d, max) { var k = d.querySelector('.katex-html'); return k && k.getBoundingClientRect().width > max + 1; }
   /* One line for every matrix entry; the two-line form from the data is used only when the screen is too narrow for that. */
   function fitStep(el, max) {
+    el.classList.remove('prose');
     var src = el.getAttribute('data-src'), one = window.WHAMath.columns(src);
     var best = attempt(el, one, max);
     var split = false;
     if (best.scale < 0.72 && one !== src) { var two = attempt(el, window.WHAMath.tidy(src), max); if (two.scale > best.scale) { best = two; split = true; } }
-    el.style.fontSize = best.scale < 1 ? Math.max(0.6, best.scale) + 'em' : '';
-    el.classList.toggle('over', best.scale < 0.6);          /* still too wide: this one line can be swiped */
+    if (best.scale < 0.75 && prose(el, src, max)) return 0;
+    el.style.fontSize = best.scale < 1 ? Math.max(0.48, best.scale) + 'em' : '';
+    el.classList.toggle('over', best.scale < 0.48);          /* still too wide: this one line can be swiped */
     el.textContent = '';
     if (best.out) best.out.forEach(function (s) { tex(el, s); }); else { el.textContent = src; typeset(el); }
     return split ? 0 : best.scale;
+  }
+  /* A step that is too wide and has English words in it (narrow screens): the words are written as ordinary text,
+     which wraps, and each equation gets its own line, instead of one wide block that has to be swiped. */
+  function rows(body) {                                /* cut at \\ but never inside a matrix or a { } group */
+    var out = [], env = 0, br = 0, from = 0, re = /\\begin\{|\\end\{|\\\\(\[\d+pt\])?|\\[{}]|\\[a-zA-Z]+|\\.|[{}]/g, m;
+    while ((m = re.exec(body))) {
+      var t = m[0];
+      if (t === '\\begin{') { env++; br++; } else if (t === '\\end{') { env--; br++; }
+      else if (t === '{') br++; else if (t === '}') br--;
+      else if (t.slice(0, 2) === '\\\\' && !env && !br) { out.push(body.slice(from, m.index)); from = re.lastIndex; }
+    }
+    out.push(body.slice(from));
+    return out.map(function (r) { return r.replace(/^\s*&/, '').replace(/&=/g, '=').trim(); }).filter(Boolean);
+  }
+  function pieces(row) {                               /* [{t: words} | {m: maths}] */
+    var out = [], depth = 0, from = 0, i;
+    for (i = 0; i < row.length; i++) {
+      if (depth === 0 && row.slice(i, i + 6) === '\\text{') {
+        var j = i + 6, d = 1;
+        for (; j < row.length && d; j++) d += row[j] === '{' ? 1 : row[j] === '}' ? -1 : 0;
+        out.push({ m: row.slice(from, i) }, { t: row.slice(i + 6, j - 1) }); i = j - 1; from = j;
+      } else if (row[i] === '\\' && /[{}\\]/.test(row[i + 1] || '')) i++;
+      else if (row[i] === '{') depth++; else if (row[i] === '}') depth--;
+    }
+    out.push({ m: row.slice(from) });
+    out.forEach(function (p) { if (p.m !== undefined) p.m = p.m.replace(/^(\s|~|\{\}(?!=)|\\qquad|\\quad)+|(\s|~|\\qquad|\\quad)+$/g, ''); });
+    return out.filter(function (p) { return p.t !== undefined ? p.t : p.m; });
+  }
+  function prose(el, src, max) {
+    var body = /^\\\[\\begin\{aligned\}([\s\S]*)\\end\{aligned\}\\\]$/.exec(src.trim());
+    if (!body) return false;
+    var list = rows(body[1]).map(pieces), words = 0;
+    list.forEach(function (ps) { ps.forEach(function (p) { if (p.t !== undefined) words += (p.t.match(/[A-Za-z]{2,}/g) || []).length; }); });
+    if (words < 3) return false;
+    el.textContent = ''; el.style.fontSize = ''; el.classList.remove('over'); el.classList.add('prose');
+    var line = null;
+    function add(node) { if (!line) { line = document.createElement('div'); el.appendChild(line); } line.appendChild(node); }
+    function maths(m, into) {
+      var x = document.createElement('span');
+      window.katex.render(window.WHAMath.sizeBrackets(m), x, { throwOnError: false });
+      into(x); return x;
+    }
+    list.forEach(function (ps) {
+      /* a list "matrix, matrix, matrix" is cut at the commas so that it can wrap */
+      ps = ps.reduce(function (all, p) {
+        if (p.t !== undefined || p.m.indexOf('=') >= 0) return all.concat(p);
+        p.m.split(/,\s*(?:\\quad|\\ )\s*(?=\\begin|\\textcolor|\()/).forEach(function (m, i) { if (i) all.push({ t: ', ' }); all.push({ m: m }); });
+        return all;
+      }, []);
+      var own = ps.length === 1 && ps[0].m !== undefined && (/\\begin\{/.test(ps[0].m) || (ps[0].m.length > 24 && ps[0].m.indexOf('=') >= 0));
+      if (own) {                                       /* a full equation: its own line, made smaller if it must */
+        line = null;
+        var x = maths('\\displaystyle ' + ps[0].m, add); line = null;
+        /* measured in a visible probe: the step itself is usually still hidden */
+        var probe = document.createElement('div'); probe.className = 'math probe'; el.parentNode.parentNode.parentNode.appendChild(probe);
+        var w = 0;
+        Array.prototype.forEach.call(tex(probe, ps[0].m).querySelectorAll('.katex-html>.base'), function (b) { w += b.getBoundingClientRect().width; });
+        probe.parentNode.removeChild(probe);
+        if (w > max - 6) x.style.fontSize = Math.max(0.4, (max - 14) / w) + 'em';
+        return;
+      }
+      ps.forEach(function (p) {
+        if (p.t !== undefined) add(document.createTextNode(p.t.replace(/~/g, ' ')));
+        else { add(document.createTextNode(' ')); maths(p.m, add); add(document.createTextNode(' ')); }
+      });
+      add(document.createTextNode(' '));
+    });
+    return true;
   }
   function attempt(el, src, max) {
     var L = window.WHAMath.layout(src, el.getAttribute('data-title'));
@@ -150,7 +221,7 @@
     });
     typeset(main);
     fitAll(true);
-    if (window.WHAViz) window.WHAViz();
+    if (window.WHAViz) { window.WHAViz(); typeset(main); }   // diagram captions have maths too
     Array.prototype.forEach.call($('pgs').querySelectorAll('button'), function (b, k) { b.setAttribute('aria-current', k === i ? 'page' : 'false'); });
     $('prev').disabled = i === 0; $('next').disabled = i === data.pages.length - 1;
     set('page:' + chap, p.id);
