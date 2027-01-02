@@ -45,9 +45,10 @@
     '#pdfbox .hero{padding:18px 24px;margin-bottom:12px}#pdfbox .ex-head{margin:4px 0 10px}' +
     '#pdfbox .gfig svg,#pdfbox .lab svg,#pdfbox .terms svg,#pdfbox svg.figsvg,#pdfbox .viz-svg{max-width:430px!important;margin-left:auto;margin-right:auto}' +
     '#pdfbox .viz button:not(.mx-btn),#pdfbox .viz select,#pdfbox .viz input{display:none!important}' +   /* .mx-btn holds the entries of a product */
-    '#pdfbox .viz label:has(input[type=checkbox]),#pdfbox .viz label:has(.viz-in){display:none!important}' +
+    '#pdfbox .viz label:has(input[type=checkbox]),#pdfbox .viz label:has(.viz-in),#pdfbox .viz-range,#pdfbox .cam-hint{display:none!important}' +
     /* a page that only just spills over: less space and smaller figures, never smaller letters */
     '#pdfbox.tight .card,#pdfbox.tight .ex-q,#pdfbox.tight .viz{margin:0 0 8px;padding-top:9px;padding-bottom:9px}#pdfbox.tight article.ex-q[id^=sc]{padding-top:0}#pdfbox.tight .hero{padding:12px 24px;margin-bottom:8px}' +
+    '#pdfbox [data-fig]{display:none!important}' +
     '#pdfbox .qa-toggle,#pdfbox .qa-item summary::after{display:none!important}#pdfbox.tight .step{margin-bottom:5px}#pdfbox.tight .steps{margin-top:4px}#pdfbox.tight .qa-item{margin:4px 0}#pdfbox.tight .qa-item summary{padding:5px 12px}' +
     '#pdfbox.tight .gfig svg,#pdfbox.tight .lab svg,#pdfbox.tight .terms svg,#pdfbox.tight svg.figsvg,#pdfbox.tight .viz-svg{max-width:320px!important}';
 
@@ -84,6 +85,7 @@
     box.className = '';
     var copy = d.importNode(sheet.el, true);
     copy.removeAttribute('hidden'); copy.classList.remove('on'); box.appendChild(copy);
+    if (window.WHATypeset) window.WHATypeset(copy);
     var from = sheet.el.querySelectorAll('canvas'), to = copy.querySelectorAll('canvas');
     Array.prototype.forEach.call(from, function (c, i) {
       try { var img = d.createElement('img'); img.src = c.toDataURL(); img.className = c.className; img.style.width = c.offsetWidth + 'px'; img.style.maxWidth = '100%'; to[i].replaceWith(img); } catch (e) { /* skip */ }
@@ -94,6 +96,12 @@
       each('.anim-in', function (x) { x.remove(); });
       each('li.step[hidden],.sol[hidden]', function (x) { x.hidden = false; });
       each('details', function (x) { x.open = true; });
+      each('.mfig', function (x) { x.remove(); });   /* 200 MCQ graphs would make the PDF enormous: lecture graphs only */
+      each('.qfig[hidden]', function (x) {
+        x.hidden = false;
+        if (window.WHAScene) Array.prototype.forEach.call(x.querySelectorAll('[data-scene]'), function (el) { el.textContent = ''; window.WHAScene(el); });
+        if (window.WHAStat) Array.prototype.forEach.call(x.querySelectorAll('[data-stat]'), function (el) { el.textContent = ''; window.WHAStat(el); });
+      });
       each('.mcq', function (q) { var opts = q.querySelectorAll('.opt'), k = +q.getAttribute('data-key'); if (opts[k]) opts[k].classList.add('ok'); });
     } else if (o.view === 'questions') {
       each('.sol', function (x) { x.hidden = true; });

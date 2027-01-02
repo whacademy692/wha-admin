@@ -1,56 +1,162 @@
 /* W.H. Academy Teacher Notes viewer. One viewer for every chapter: data/<key>.json built from the site's own content.
-   No student data, no network calls except these two local files. */
+   No student data. The data files are encrypted: the backend gives a chapter's key only to an admin or to that class's teacher (notes/open). */
 (function () {
   'use strict';
-  var CHAPTERS = [
-    { n: 1, key: 'c11m-ch1', title: 'Complex Numbers', about: 'Argand plane, polar form, equations', sign: 'z = x + iy' },
-    { n: 2, key: 'c11m-ch2', title: 'Matrices and Determinants', about: 'Determinants, rank, inverse, linear systems', sign: '|A| ≠ 0' },
-    { n: 3, key: 'c11m-ch3', title: 'Vectors', about: 'Dot and cross product, volume, applications', sign: 'a⃗ · b⃗' }];
+  /* KaTeX has no shapes for these typed characters; write them as commands */
+  var UNI = { '½': '\\tfrac{1}{2}', '⅙': '\\tfrac{1}{6}', 'î': '\\hat{\\imath}', 'ĵ': '\\hat{\\jmath}', 'û': '\\hat{u}' };
+  function plain(s) { return s.replace(/[½⅙îĵû]/g, function (c) { return UNI[c]; }); }
+  var MATHS = 'Mathematics';
+  var BOOKS = [
+    { cls: 6, sub: MATHS, chapters: [
+      { n: 9, key: 'c6m-ch9', title: 'Statistical Data Handling', about: 'Pie charts, line graphs, choosing a diagram', sign: '360°' }] },
+    { cls: 11, sub: MATHS, chapters: [
+      { n: 1, key: 'c11m-ch1', title: 'Complex Numbers', about: 'Argand plane, polar form, equations', sign: 'z = x + iy' },
+      { n: 2, key: 'c11m-ch2', title: 'Matrices and Determinants', about: 'Determinants, rank, inverse, linear systems', sign: '|A| ≠ 0' },
+      { n: 3, key: 'c11m-ch3', title: 'Vectors', about: 'Dot and cross product, volume, applications', sign: 'a⃗ · b⃗' }] }];
+  BOOKS.forEach(function (b) { b.chapters.forEach(function (c) { c.book = b; }); });
+  var ALL = BOOKS.reduce(function (list, b) { return list.concat(b.chapters); }, []);
   var $ = function (id) { return document.getElementById(id); };
   var main = $('main-content'), side = $('side'), data = null, anims = null, cur = -1;
-  /* the chapter is in the address (?c=2), so the pen's ink, which is keyed by address, never mixes between chapters */
-  var asked = +new URLSearchParams(location.search).get('c'), chapter = CHAPTERS.filter(function (c) { return c.n === asked; })[0];
+  /* the chapter is in the address (?c=2 for Class 11, ?k=c6m-ch9 for others), so the pen's ink, which is keyed by address, never mixes */
+  var params = new URLSearchParams(location.search);
+  var chapter = ALL.filter(function (c) { return params.get('k') ? c.key === params.get('k') : c.book.cls === 11 && c.n === +params.get('c'); })[0];
   function get(k, d) { try { var v = localStorage.getItem('wha:tn:' + k); return v === null ? d : v; } catch (e) { return d; } }
   function set(k, v) { try { localStorage.setItem('wha:tn:' + k, v); } catch (e) { /* private mode */ } }
-  /* opened without a chapter (the dashboard tab): chapter cards first */
-  var home = !location.search && !location.hash;
-  if (!chapter) chapter = CHAPTERS[0];
+  /* opened without a chapter (the dashboard tab): class, subject and chapter cards first. A #page alone is the old Unit 1 address. */
+  var home = !chapter && !location.hash;
+  if (!chapter) chapter = ALL.filter(function (c) { return c.key === 'c11m-ch1'; })[0];
   var chap = chapter.key;
   window.WHAChapter = chapter;
 
-  /* Unit 1 keeps its old address (its pen writing is saved against it); the #page tells it apart from the cards */
-  function hrefOf(c) { return c.n > 1 ? 'index.html?c=' + c.n : 'index.html#' + get('page:' + c.key, 'exam'); }
-  function chapterLinks() {
-    var list = $('chaplist');
-    var all = document.createElement('a'); all.href = 'index.html'; all.className = 'all'; all.textContent = 'All chapters'; list.appendChild(all);
-    if (home) all.setAttribute('aria-current', 'true');
-    CHAPTERS.forEach(function (c) {
-      var a = document.createElement('a'); a.href = hrefOf(c);
-      var s = document.createElement('small'); s.textContent = 'Unit ' + c.n; a.appendChild(s); a.appendChild(document.createTextNode(c.title));
-      if (!home && c.key === chap) a.setAttribute('aria-current', 'true');
-      list.appendChild(a);
+  /* ---- who is reading: the dashboard leaves a 12-hour pass; the backend turns it into this person's chapter keys ---- */
+  var API = 'https://api.whacademypk.com', API_KEY = 'Jdb-iJByoQ-WA0UwlQrorQOH77buDQjepPH0y2SsDyo';   /* the dashboards' public key */
+  var access = { keys: {}, classes: [], subjects: [] };
+  function stored(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function keep(k, v) { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch (e) { /* private mode */ } }
+  function signInError(text) { var e = new Error(text || 'Please sign in, then open Teacher Notes from your dashboard.'); e.signIn = true; return e; }
+  function askKeys(pass) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ operation: 'notes/open', apiKey: API_KEY, pass: pass, chapters: ALL.map(function (c) { return c.key; }) }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.success) { var e = new Error((j.error && j.error.message) || 'The notes could not be opened.'); e.signIn = !!(j.error && /AUTH/.test(j.error.code)); throw e; }
+        keep('wha:notes_open', { pass: pass, data: j.data });
+        return j.data;
+      });
+  }
+  /* the answer is remembered for this pass, so a new tab opens without waiting */
+  function open() {
+    var p = stored('wha:notes_pass');
+    if (!p || !p.pass || !(p.until > Date.now())) { keep('wha:notes_open', null); return Promise.reject(signInError()); }
+    var c = stored('wha:notes_open');
+    var got = c && c.pass === p.pass && c.data ? Promise.resolve(c.data) : askKeys(p.pass);
+    return got.then(function (d) { access = d; return p.pass; });
+  }
+  function bytes(b64) { var s = atob(b64), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+  function unseal(j, key) {
+    return crypto.subtle.importKey('raw', bytes(access.keys[key]), 'AES-GCM', false, ['decrypt'])
+      .then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(j.iv) }, k, bytes(j.data)); })
+      .then(function (plainZip) { return new Response(new Blob([plainZip]).stream().pipeThrough(new DecompressionStream('gzip'))).json(); });
+  }
+  function fetchSealed(key) { return fetch('data/' + key + '.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+  function loadChapter(key, pass) {
+    if (!access.keys[key]) return Promise.reject(signInError('This chapter is not in your classes.'));
+    return fetchSealed(key).then(function (j) {
+      /* a remembered key can be old (the notes were locked again): ask once more before giving up */
+      return unseal(j, key).catch(function () { keep('wha:notes_open', null); return askKeys(pass).then(function (d) { access = d; return unseal(j, key); }); });
     });
   }
+  function refuse(e) {
+    main.textContent = '';
+    var box = document.createElement('section'); box.className = 'home';
+    function add(tag, text, to) { var el = document.createElement(tag); el.textContent = text; (to || box).appendChild(el); return el; }
+    add('h1', e.signIn ? 'Teacher Notes are locked' : 'Could not load the notes');
+    add('p', e.message);
+    var row = add('p', '');
+    add('a', 'Teacher dashboard', row).href = '../teacher.html';
+    row.appendChild(document.createTextNode('  ·  '));
+    add('a', 'Admin dashboard', row).href = '../index.html';
+    main.appendChild(box);
+  }
+  function profile() { return access; }
+  function allowed(book) { return book ? book.chapters.filter(function (c) { return !!access.keys[c.key]; }) : []; }
+  function uniq(list) { return list.filter(function (x, i) { return list.indexOf(x) === i; }); }
+  function classes() {
+    var mine = (profile().classes || []).map(function (c) { return parseInt(String(c).replace(/\D+/g, ''), 10); }).filter(function (c) { return c >= 1 && c <= 12; });
+    return uniq(mine.length ? mine : BOOKS.map(function (b) { return b.cls; })).sort(function (a, b) { return a - b; });
+  }
+  function subjects(cls) {
+    var mine = uniq((profile().subjects || []).map(function (x) { x = String(x).trim(); return /^math/i.test(x) ? MATHS : x; }).filter(Boolean));
+    return mine.length ? mine : uniq(BOOKS.filter(function (b) { return b.cls === cls; }).map(function (b) { return b.sub; }).concat(MATHS));
+  }
+  /* the class and subject the cards are for: taken from the address, or chosen by itself when there is only one */
+  function chosen() {
+    var cl = classes(), cls = +params.get('cls') || (cl.length === 1 ? cl[0] : 0);
+    var su = cls ? subjects(cls) : [], sub = params.get('sub') || (su.length === 1 ? su[0] : '');
+    return { classes: cl, cls: cls, subjects: su, sub: sub };
+  }
+  function bookOf(cls, sub) { return BOOKS.filter(function (b) { return b.cls === cls && b.sub === sub; })[0]; }
+  function cardsHref(cls, sub) { return 'index.html?cls=' + cls + (sub ? '&sub=' + encodeURIComponent(sub) : ''); }
+
+  /* Unit 1 of Class 11 keeps its old address (its pen writing is saved against it); the #page tells it apart from the cards */
+  function hrefOf(c) {
+    if (c.book.cls !== 11) return 'index.html?k=' + c.key;
+    return c.n > 1 ? 'index.html?c=' + c.n : 'index.html#' + get('page:' + c.key, 'exam');
+  }
+  function link(list, href, small, text, current) {
+    var a = document.createElement('a'); a.href = href;
+    if (small) { var s = document.createElement('small'); s.textContent = small; a.appendChild(s); }
+    else a.className = 'all';
+    a.appendChild(document.createTextNode(text));
+    if (current) a.setAttribute('aria-current', 'true');
+    list.appendChild(a);
+  }
+  function chapterLinks() {
+    var list = $('chaplist'), at = home ? chosen() : { cls: chapter.book.cls, sub: chapter.book.sub }, book = bookOf(at.cls, at.sub);
+    if (classes().length > 1) link(list, 'index.html', '', 'All classes', home && !at.cls);
+    if (!at.cls) return;
+    link(list, cardsHref(at.cls, at.sub), '', 'All chapters', home && !!at.sub);
+    allowed(book).forEach(function (c) { link(list, hrefOf(c), 'Unit ' + c.n, c.title, !home && c.key === chap); });
+  }
   function cards() {
-    var last = +get('chapter', 0), box = document.createElement('section'); box.className = 'home';
-    var h = document.createElement('h1'); h.textContent = 'Choose a chapter'; box.appendChild(h);
-    var p = document.createElement('p'); p.textContent = 'Class 11 Maths · FBISE'; box.appendChild(p);
+    var at = chosen(), last = get('last', ''), box = document.createElement('section'); box.className = 'home';
+    function add(tag, text, to) { var e = document.createElement(tag); e.textContent = text; (to || box).appendChild(e); return e; }
+    add('h1', !at.cls ? 'Choose a class' : !at.sub ? 'Choose a subject' : 'Choose a chapter');
+    add('p', !at.cls ? 'Your classes' : 'Class ' + at.cls + (at.sub ? ' · ' + at.sub : '') + ' · FBISE');
     var grid = document.createElement('div'); grid.className = 'chapgrid'; box.appendChild(grid);
-    CHAPTERS.forEach(function (c) {
-      var a = document.createElement('a'); a.className = 'chapcard c' + ((c.n - 1) % 6 + 1); a.href = hrefOf(c);
-      [['small', 'Unit ' + c.n + (c.n === last ? ' · last opened' : '')], ['em', c.sign], ['b', c.title], ['span', c.about]].forEach(function (x) {
-        var e = document.createElement(x[0]); e.textContent = x[1]; a.appendChild(e);
-      });
+    function card(i, href, parts) {
+      var a = document.createElement(href ? 'a' : 'div'); a.className = 'chapcard c' + (i % 6 + 1); if (href) a.href = href;
+      [['small', parts[0]], ['em', parts[1]], ['b', parts[2]], ['span', parts[3]]].forEach(function (x) { add(x[0], x[1], a); });
       grid.appendChild(a);
+    }
+    function count(cls, sub) { return allowed(bookOf(cls, sub)).length; }
+    function ready(n) { return n ? n + (n === 1 ? ' chapter ready' : ' chapters ready') : 'Notes coming soon'; }
+    if (!at.cls) at.classes.forEach(function (c, i) {
+      var n = subjects(c).reduce(function (t, s) { return t + count(c, s); }, 0);
+      card(i, cardsHref(c), [c >= 9 ? 'Secondary' : c >= 6 ? 'Middle section' : 'Primary', String(c), 'Class ' + c, ready(n)]);
+    });
+    else if (!at.sub) at.subjects.forEach(function (s, i) {
+      var n = count(at.cls, s);
+      card(i, n ? cardsHref(at.cls, s) : '', ['Class ' + at.cls, s.charAt(0), s, ready(n)]);
+    });
+    else if (!count(at.cls, at.sub)) add('p', 'Notes for this class and subject are coming soon.');
+    else allowed(bookOf(at.cls, at.sub)).forEach(function (c, i) {
+      card(at.cls === 11 ? c.n - 1 : i, hrefOf(c), ['Unit ' + c.n + (c.key === last ? ' · last opened' : ''), c.sign, c.title, c.about]);
     });
     main.textContent = ''; main.appendChild(box);
   }
 
   /* \( \) and \[ \] inside our own built content */
-  function typeset(root) {
+  function typeset(root, later_) {
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [], n;
-    while ((n = w.nextNode())) if (/\\[(\[]/.test(n.nodeValue) && !n.parentNode.closest('.katex,script,style')) nodes.push(n);
-    nodes.forEach(function (t) {
+    while ((n = w.nextNode())) if (/\\[(\[]/.test(n.nodeValue) && !n.parentNode.closest('.katex,script,style') && !(root === main && n.parentNode.closest('details.set:not([open])'))) nodes.push(n);
+    /* a long page shows at once: the top is set now, the rest a little at a time. Other roots (PDF copies) are set in one go. */
+    if ((root === main || later_) && nodes.length > 40) {
+      var left = nodes.slice(40); nodes = nodes.slice(0, 40);
+      (function more() { setTimeout(function () { var part = left.splice(0, 60).filter(function (t) { return t.isConnected; }); part.forEach(setOne); if (left.length) more(); }, 40); })();
+    }
+    nodes.forEach(setOne);
+    function setOne(t) {
+      if (!t.parentNode) return;
       var parts = t.nodeValue.split(/(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))/), f = document.createDocumentFragment();
       parts.forEach(function (s) {
         if (!s) return;
@@ -58,17 +164,20 @@
         if (!block && !inline) { f.appendChild(document.createTextNode(s)); return; }
         var el = document.createElement(block ? 'div' : 'span');
         if (block) el.className = 'kx';
-        try { window.katex.render(window.WHAMath.sizeBrackets(s.slice(2, -2)), el, { displayMode: block, throwOnError: false }); } catch (e) { el.textContent = s; }
+        try { window.katex.render(plain(window.WHAMath.sizeBrackets(s.slice(2, -2))), el, { displayMode: block, throwOnError: false }); } catch (e) { el.textContent = s; }
         f.appendChild(el);
       });
       t.parentNode.replaceChild(f, t);
-    });
+    }
   }
+
+  window.WHATypeset = typeset;
+  main.addEventListener('toggle', function (e) { if (e.target.matches('details.set') && e.target.open) typeset(e.target, true); }, true);
 
   /* Solution steps: joined when there is room, short lines when there is not. */
   function tex(host, src) {
     var d = host.ownerDocument.createElement('div'); d.className = 'blk';
-    try { window.katex.render(window.WHAMath.sizeBrackets(src), d, { displayMode: true, throwOnError: false }); } catch (e) { d.textContent = src; }
+    try { window.katex.render(plain(window.WHAMath.sizeBrackets(src)), d, { displayMode: true, throwOnError: false }); } catch (e) { d.textContent = src; }
     host.appendChild(d); return d;
   }
   function wide(d, max) { var k = d.querySelector('.katex-html'); return k && k.getBoundingClientRect().width > max + 1; }
@@ -124,7 +233,7 @@
     function add(node) { if (!line) { line = document.createElement('div'); el.appendChild(line); } line.appendChild(node); }
     function maths(m, into) {
       var x = document.createElement('span');
-      window.katex.render(window.WHAMath.sizeBrackets(m), x, { throwOnError: false });
+      window.katex.render(plain(window.WHAMath.sizeBrackets(m)), x, { throwOnError: false });
       into(x); return x;
     }
     list.forEach(function (ps) {
@@ -192,16 +301,22 @@
     var w = main.clientWidth + ':' + document.body.classList.contains('notes-open') + ':' + document.documentElement.style.getPropertyValue('--fs');
     if (!force && w === fitted) return;
     fitted = w;
-    Array.prototype.forEach.call(main.querySelectorAll('article'), function (art) {
-      var ol = art.querySelector('.steps'); if (!ol) return;
-      var max = ol.clientWidth - parseFloat(getComputedStyle(ol).paddingLeft) - 4;
-      if (document.body.classList.contains('has-refs') && !document.body.classList.contains('notes-open')) max -= 276;
-      Array.prototype.forEach.call(ol.querySelectorAll('.math[data-src]'), function (m) {
-        var li = m.parentNode, side = document.body.classList.contains('has-refs') && !document.body.classList.contains('notes-open');
-        var wide = side && !li.querySelector('.refs');       // no side box: the line may use the full width
-        li.classList.toggle('wide', wide);
-        if (fitStep(m, wide ? max + 276 : max) < 0.85 && side && !wide) { li.classList.add('wide'); fitStep(m, max + 276); }   // the side box moves below
-      });
+    /* only the steps that can be seen are measured: measuring the hidden ones made a lecture take seconds to open */
+    Array.prototype.forEach.call(main.querySelectorAll('li.step .math[data-src]'), function (m) { m.removeAttribute('data-fit'); });
+    Array.prototype.forEach.call(main.querySelectorAll('article'), fitArt);
+  }
+  function fitArt(art) {
+    var ol = art.querySelector('.steps'); if (!ol) return;
+    var list = ol.querySelectorAll('li.step:not([hidden]) .math[data-src]:not([data-fit])'); if (!list.length) return;
+    var max = ol.clientWidth - parseFloat(getComputedStyle(ol).paddingLeft) - 4;
+    if (max <= 0) return;
+    if (document.body.classList.contains('has-refs') && !document.body.classList.contains('notes-open')) max -= 276;
+    Array.prototype.forEach.call(list, function (m) {
+      var li = m.parentNode, side = document.body.classList.contains('has-refs') && !document.body.classList.contains('notes-open');
+      var wide = side && !li.querySelector('.refs');       // no side box: the line may use the full width
+      li.classList.toggle('wide', wide);
+      if (fitStep(m, wide ? max + 276 : max) < 0.85 && side && !wide) { li.classList.add('wide'); fitStep(m, max + 276); }   // the side box moves below
+      m.setAttribute('data-fit', '1');
     });
   }
   var refit = 0;
@@ -234,6 +349,7 @@
     if (all && !hidden.length) { Array.prototype.forEach.call(list, function (x) { x.hidden = true; }); }
     else if (all) { Array.prototype.forEach.call(hidden, function (x) { x.hidden = false; }); }
     else if (hidden.length) { hidden[0].hidden = false; }
+    fitArt(art);
     var left = art.querySelectorAll('li.step[hidden]').length;
     b.disabled = !left;
     b.textContent = left === list.length ? 'Show first step' : left ? 'Next step (' + (list.length - left) + '/' + list.length + ')' : 'All steps shown';
@@ -262,10 +378,20 @@
     }).catch(function (e) { box.textContent = 'Could not load the animation: ' + e.message; });
   }
 
+  /* the question's own diagram: built the first time it is opened, and it can be closed to read the solution */
+  function showFig(b) {
+    var host = b.closest('.mcq') || b.closest('article');   /* each MCQ has its own graph */
+    var box = host.querySelector(host.classList.contains('mcq') ? '.qfig' : ':scope > .qfig'); if (!box) return;
+    var open = box.hidden; box.hidden = !open; b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    b.textContent = open ? '▼ Animation' : '▶ Animation';   /* same width open or closed, so nothing above the ink moves */
+    if (open && window.WHAViz) { window.WHAViz(); typeset(box); window.dispatchEvent(new CustomEvent('wha:fig')); }
+    if (open) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
   main.addEventListener('click', function (e) {
     var t = e.target.closest('button'); if (!t) return;
     if (t.hasAttribute('data-next')) stepQ(t.closest('article'), false);
     else if (t.hasAttribute('data-all')) stepQ(t.closest('article'), true);
+    else if (t.hasAttribute('data-fig')) showFig(t);
     else if (t.hasAttribute('data-anim')) openAnim(t.getAttribute('data-anim'), t);
     else if (t.classList.contains('opt')) {
       var q = t.closest('.mcq'), key = +q.getAttribute('data-key');
@@ -313,18 +439,18 @@
   if (document.fonts) document.fonts.ready.then(function () { if (data) fitAll(true); });
 
   zoom(0);
-  chapterLinks();
   if (home) {
     document.body.classList.add('athome'); chapList(true);
     sidebar(window.innerWidth >= 1100 && get('side', '1') === '1');
-    $('ttl').textContent = 'Teacher Notes'; cards(); return;
+    $('ttl').textContent = 'Teacher Notes';
+    open().then(function () { chapterLinks(); cards(); }).catch(refuse); return;
   }
-  set('chapter', chapter.n);
   sidebar(window.innerWidth >= 1100 && get('side', '1') === '1');
-  $('ttl').textContent = 'Class 11 Maths · Unit ' + chapter.n + ': ' + chapter.title;
-  fetch('data/' + chap + '.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
-    data = j;
-    $('ttl').textContent = 'Class 11 Maths · Unit ' + j.chapter + ': ' + j.title;
+  var where = 'Class ' + chapter.book.cls + ' Maths · Unit ';
+  $('ttl').textContent = where + chapter.n + ': ' + chapter.title;
+  open().then(function (pass) { chapterLinks(); return loadChapter(chap, pass); }).then(function (j) {
+    data = j; set('last', chapter.key);
+    $('ttl').textContent = where + j.chapter + ': ' + j.title;
     j.pages.forEach(function (p, i) {
       var b = document.createElement('button'); b.type = 'button';
       var s = document.createElement('small'); s.textContent = p.tag; b.appendChild(s); b.appendChild(document.createTextNode(p.title));
@@ -335,6 +461,6 @@
     var at = j.pages.findIndex(function (p) { return p.id === want; });
     show(at < 0 ? 0 : at, true);
     /* the other chapters are fetched quietly now, so switching to one later is immediate */
-    setTimeout(function () { CHAPTERS.forEach(function (c) { if (c.key !== chap) fetch('data/' + c.key + '.json').catch(function () {}); }); }, 2500);
-  }).catch(function (e) { main.textContent = 'Could not load the notes: ' + e.message; });
+    setTimeout(function () { allowed(chapter.book).forEach(function (c) { if (c.key !== chap) fetchSealed(c.key).catch(function () {}); }); }, 2500);
+  }).catch(refuse);
 })();

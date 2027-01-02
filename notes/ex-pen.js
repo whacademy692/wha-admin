@@ -213,6 +213,10 @@
     for (var i = 0; i < els.length; i++) {
       var e = els[i];
       if (root.contains(e)) continue;
+      var fig = e.closest ? e.closest('.qfig[id]') : null;      /* ink on an animation hides with it */
+      if (fig) return fig.id;
+      var mc = e.closest ? e.closest('.mcq[id]') : null;       /* each MCQ keeps its own ink */
+      if (mc) return mc.id;
       var c = e.closest ? e.closest('article.ex-q') : null;
       if (c && c.id) return c.id;
       var sh = e.closest ? e.closest('.sheet[id]') : null;      /* a drawing belongs to its page */

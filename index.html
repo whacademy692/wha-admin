@@ -1815,6 +1815,18 @@ select.input { appearance: auto; background: var(--surface); }
     return call(operation, p);
   }
   window.WHAPenPass = function () { return authed('staff/penPass', {}); }; // used by assets/js/board-tab.js
+  // Teacher Notes are locked: leave a 12-hour pass for the notes page before opening it
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href="./notes/"]');
+    if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    saveNotesPass().then(function () { window.location.href = a.href; });
+  });
+  function saveNotesPass() {
+    return authed('staff/notesPass', {}).then(function (d) {
+      localStorage.setItem('wha:notes_pass', JSON.stringify({ pass: d.pass, until: Date.now() + d.hours * 3600000 }));
+    }).catch(function () { /* the notes page explains what to do */ });
+  }
 window.WHAAdminRecheckBridge = {
   authed: authed,
   toast: toast,
@@ -1839,6 +1851,7 @@ window.WHAAdminRecheckBridge = {
 
   function endSession(message) {
     clearToken();
+    try { localStorage.removeItem('wha:notes_pass'); localStorage.removeItem('wha:notes_open'); } catch (e) { /* private mode */ }
     results = [];
     qs('#results').innerHTML = '';
     qs('#stats').innerHTML = '';

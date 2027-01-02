@@ -32,3 +32,22 @@
 #main-content li.step .math.prose{display:block;width:auto;white-space:normal;line-height:1.9;overflow-wrap:break-word}
 #main-content li.step .math.prose>div{margin:4px 0}
 #main-content li.step .math.prose .katex{white-space:normal}
+
+.cam-wrap{max-width:620px;margin:0 auto}
+.cam-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 8px}
+.cam-btn{min-width:38px;min-height:36px;padding:4px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#fff;color:#1e1b4b;font:600 .82rem/1 inherit;cursor:pointer}
+.cam-btn.chip{--pc:#475569;border-color:var(--pc);color:var(--pc)}
+.cam-btn.chip[aria-pressed="true"]{background:var(--pc);color:#fff}
+.cam-wrap .viz-svg{touch-action:pan-y;cursor:grab;margin:0 auto}
+.cam-wrap .viz-svg.cam-on{touch-action:none;border-color:#4f46e5;box-shadow:0 0 0 2px #c7d2fe}
+.cam-hint{font-size:.72rem;color:#64748b;text-align:center;margin:6px 0 0;line-height:1.4}
+.viz-out .katex{font-size:1.02em}
+.viz-out b .katex{font-weight:700}
+.qfig[hidden]{display:none}
+.acts [data-next]{min-width:11em}
+.mfig{margin-top:10px}
+#pdfbox .cam-bar,#pdfbox .cam-hint{display:none!important}
+.viz-btn.oct{border-color:var(--oc);color:var(--oc)}
+.viz-btn.oct.on{background:var(--oc);color:#fff}
+
+.viz-range{display:flex;gap:10px;align-items:center;justify-content:center;margin:8px 0;font-weight:600}.viz-range input{width:min(320px,60%)}

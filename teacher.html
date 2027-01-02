@@ -762,7 +762,7 @@ select.input { appearance: auto; background: var(--surface); }
   function getToken(){return teacherToken;}
   function setToken(v){teacherToken=v||null;try{v?sessionStorage.setItem(TKEY,v):sessionStorage.removeItem(TKEY);}catch(e){}}
   function loadToken(){try{return sessionStorage.getItem(TKEY)||null;}catch(e){return null;}}
-  function endSession(msg){setToken(null);showGate();if(msg)toast(msg,'bad');}
+  function endSession(msg){setToken(null);try{localStorage.removeItem('wha:notes_pass');localStorage.removeItem('wha:notes_open');}catch(e){}showGate();if(msg)toast(msg,'bad');}
   function fail(err,fallback){if(isAuthError(err)){endSession('Your session ended — please sign in again.');return;}toast((err&&err.message)||fallback,'bad');}
   function showGate(){qs('#t-gate').hidden=false;qs('#t-app').hidden=true;}
   function showApp(){qs('#t-gate').hidden=true;qs('#t-app').hidden=false;}
@@ -772,6 +772,8 @@ select.input { appearance: auto; background: var(--surface); }
     var subs=res.subjects||[];
     qs('#t-subjects').innerHTML=subs.map(function(s){return '<span class="t-subjects-chip">'+esc(s)+'</span>';}).join('');
     var sel=qs('#ba-subject'); if(sel){sel.innerHTML='<option value="">— choose —</option>'+subs.map(function(s){return '<option>'+esc(s)+'</option>';}).join('');}
+    /* so Teacher Notes also opens from a bookmark or a new tab for the next 12 hours */
+    saveNotesPass();
     showApp(); if(!wired){wired=true;wirePapers();wireGrading();} loadPapers(); loadGrading();
   }
   function signIn(btn){var email=qs('#t-email').value.trim();var pin=qs('#t-pin').value.trim();
@@ -1702,6 +1704,18 @@ select.input { appearance: auto; background: var(--surface); }
     return call(operation, p);
   }
   window.WHAPenPass = function () { return authed('staff/penPass', {}); }; // used by assets/js/board-tab.js
+  // Teacher Notes are locked: leave a 12-hour pass for the notes page before opening it
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href="notes/"]');
+    if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    saveNotesPass().then(function () { window.location.href = a.href; });
+  });
+  function saveNotesPass() {
+    return authed('staff/notesPass', {}).then(function (d) {
+      localStorage.setItem('wha:notes_pass', JSON.stringify({ pass: d.pass, until: Date.now() + d.hours * 3600000 }));
+    }).catch(function () { /* the notes page explains what to do */ });
+  }
 window.WHATeacherRecheckBridge = {
   authed: authed,
   toast: toast,

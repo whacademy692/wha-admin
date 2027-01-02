@@ -142,6 +142,7 @@
     var W = o.w || 440, Hh = o.h || 400, s = o.s || 30, ox = o.ox || 0, oy = o.oy || 0;
     var S = { az: (o.az == null ? 250 : o.az) * Math.PI / 180, el: (o.el == null ? 22 : o.el) * Math.PI / 180, s: s };
     var svg = E('svg', { viewBox: '0 0 ' + W + ' ' + Hh, 'class': 'viz-svg', style: 'max-width:' + W + 'px', role: 'img', 'aria-label': o.label || '3D diagram' }, null);
+    S.flags = { grid: true };
     host.appendChild(svg);
     var g = E('g', {}, svg);
     S.svg = svg;
@@ -166,7 +167,7 @@
     };
     S.axes = function (L, grid) {
       var i;
-      if (grid) for (i = -grid; i <= grid; i++) { S.line([i, -grid, 0], [i, grid, 0], '#e2e8f0', 1); S.line([-grid, i, 0], [grid, i, 0], '#e2e8f0', 1); }
+      window.WHACam.planes(g, S.p, grid || L, S.flags);
       S.line([-L, 0, 0], [0, 0, 0], C.x, 1.2, '4 4'); S.line([0, -L, 0], [0, 0, 0], C.y, 1.2, '4 4'); S.line([0, 0, -L], [0, 0, 0], C.z, 1.2, '4 4');
       S.arrow([0, 0, 0], [L, 0, 0], C.x, 1.8); S.arrow([0, 0, 0], [0, L, 0], C.y, 1.8); S.arrow([0, 0, 0], [0, 0, L], C.z, 1.8);
       S.text([L + 0.5, 0, 0], 'x', C.x, 0, 5); S.text([0, L + 0.5, 0], 'y', C.y, 0, 5); S.text([0, 0, L + 0.6], 'z', C.z, 0, 4);
@@ -179,10 +180,8 @@
       S.line([0, 0, 0], [x, 0, 0], C.x, 2.4); S.line([x, 0, 0], [x, y, 0], C.y, 2.4); S.line([x, y, 0], [x, y, z], C.z, 2.4);
     };
     S.rotControls = function (u, redraw) {
-      var b = bar(u);
-      var a = slider(b, 'turn', 0, 359, 1, Math.round(S.az * DEG), function (v) { S.az = v / DEG; redraw(); }, function (v) { return fmt(v, 0) + '°'; });
-      var e = slider(b, 'tilt', 5, 80, 1, Math.round(S.el * DEG), function (v) { S.el = v / DEG; redraw(); }, function (v) { return fmt(v, 0) + '°'; });
-      return { a: a, e: e };
+      var deg0 = [S.az * DEG, S.el * DEG];
+      window.WHACam.attach(svg, { home: deg0, flags: S.flags, get: function () { return [S.az * DEG, S.el * DEG]; }, set: function (y, p) { S.az = y / DEG; S.el = p / DEG; }, redraw: redraw });
     };
     return S;
   }
@@ -280,6 +279,54 @@
     draw();
   };
 
+  /* 4b. All eight octants, each in its own colour ------------------------- */
+  INIT.octants8 = function (el) {
+    var u = shell(el), S = Space(u.body, { s: 34, h: 440, oy: 4, az: 235, el: 24, label: 'The eight octants of three-dimensional space' });
+    var LIST = [['I', 1, 1, 1, '#dc2626'], ['II', -1, 1, 1, '#ea580c'], ['III', -1, -1, 1, '#ca8a04'], ['IV', 1, -1, 1, '#16a34a'],
+      ['V', 1, 1, -1, '#0891b2'], ['VI', -1, 1, -1, '#2563eb'], ['VII', -1, -1, -1, '#7c3aed'], ['VIII', 1, -1, -1, '#db2777']];
+    var pick = -1, timer = 0, chips = [], h = 3;
+    function draw() {
+      S.clear(); S.axes(4.2, 4);
+      LIST.map(function (o, i) {
+        var c = [o[1] * h / 2, o[2] * h / 2, o[3] * h / 2];
+        return { o: o, i: i, c: c, z: S.p(c)[2] };
+      }).sort(function (a, b) { return b.z - a.z; }).forEach(function (q) {
+        var o = q.o, on = pick < 0 || pick === q.i, x = o[1] * h, y = o[2] * h, z = o[3] * h;
+        var v = [[0, 0, 0], [x, 0, 0], [x, y, 0], [0, y, 0], [0, 0, z], [x, 0, z], [x, y, z], [0, y, z]];
+        [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(function (f) {
+          S.poly(f.map(function (k) { return v[k]; }), o[4], on ? (pick < 0 ? 0.07 : 0.16) : 0.012, on ? o[4] : 'none');
+        });
+        if (on) S.text(q.c, o[0] + ' (' + [o[1], o[2], o[3]].map(function (k) { return k > 0 ? '+' : MN; }).join(',') + ')', o[4], 0, 5, 'middle', 14);
+      });
+      u.out.innerHTML = pick < 0 ? 'The three coordinate planes cut space into <b>8 octants</b>. I to IV are above the xy-plane (z positive), V to VIII are below it.'
+        : 'Octant <b>' + LIST[pick][0] + '</b>: x is ' + (LIST[pick][1] > 0 ? 'positive' : 'negative') + ', y is ' + (LIST[pick][2] > 0 ? 'positive' : 'negative') + ', z is ' + (LIST[pick][3] > 0 ? 'positive' : 'negative') + '. Example point: ' + tup([2 * LIST[pick][1], 2 * LIST[pick][2], 2 * LIST[pick][3]], 0) + '.';
+    }
+    function choose(i) { pick = i; chips.forEach(function (b, k) { b.classList.toggle('on', k - 1 === i); }); draw(); }
+    function stop() { if (timer) clearInterval(timer); timer = 0; }
+    var K = bar(u);
+    chips.push(button(K, 'All 8', function () { stop(); choose(-1); }, true));
+    LIST.forEach(function (o, i) { var b = button(K, o[0], function () { stop(); choose(i); }); b.style.setProperty('--oc', o[4]); b.className += ' oct'; chips.push(b); });
+    button(K, '▶ Animate', function () {
+      stop(); var i = 0; choose(0);
+      timer = setInterval(function () { if (!S.svg.isConnected) return stop(); i++; if (i > 7) { stop(); choose(-1); } else choose(i); }, 1400);
+    });
+    S.rotControls(u, draw);
+    draw();
+  };
+
+  /* a slider that plays itself from one end to the other, to show how the result changes */
+  function sweep(K, s, from, to, step) {
+    var timer = 0, b = button(K, '▶ Animate', function () {
+      if (timer) { clearInterval(timer); timer = 0; b.textContent = '▶ Animate'; return; }
+      var v = from; s.set(v); s.inp.dispatchEvent(new Event('input')); b.textContent = '❚❚ Pause';
+      timer = setInterval(function () {
+        v += step;
+        if (!s.inp.isConnected || v > to) { clearInterval(timer); timer = 0; b.textContent = '▶ Animate'; return; }
+        s.set(v); s.inp.dispatchEvent(new Event('input'));
+      }, 260);
+    });
+  }
+
   /* 5. Magnitude in space ------------------------------------------------- */
   INIT.magnitude3d = function (el) {
     var u = shell(el), S = Space(u.body, { s: 26, oy: 8, label: 'Magnitude of a vector in space by two right triangles' });
@@ -323,7 +370,17 @@
         '|a| = ' + fmt(la) + ', |b| = ' + fmt(lb) + ', angle θ = ' + (la > 0 && lb > 0 ? deg(th) : 'undefined') + '; check |a||b|cosθ = ' + fmt(la * lb * Math.cos(th)) + '<br>' +
         'Projection of b on a (green) = a·b / |a| = ' + (la > 0 ? fmt(d / la) : 'undefined');
     }
-    A.onmove = B.onmove = draw; P.handle(A); P.handle(B); draw();
+    A.onmove = B.onmove = draw; P.handle(A); var hb = P.handle(B); draw();
+    var K = bar(u), timer = 0;
+    var pb = button(K, '▶ Animate: turn b round a', function () {
+      if (timer) { clearInterval(timer); timer = 0; return; }
+      var r = Math.hypot(B.pos[0], B.pos[1]) || 5, t = Math.atan2(A.pos[1], A.pos[0]), n = 0;
+      timer = setInterval(function () {
+        if (!pb.isConnected || n > 36) { clearInterval(timer); timer = 0; return; }
+        var q = t + n * 5 / DEG; B.pos = [Math.round(r * Math.cos(q) * 100) / 100, Math.round(r * Math.sin(q) * 100) / 100]; n++;
+        if (hb) hb.place(); draw();
+      }, 160);
+    });
   };
 
   /* 7. Direction cosines ---------------------------------------------------- */
@@ -364,7 +421,8 @@
     }
     var K = bar(u);
     slider(K, 'force (N)', 5, 60, 5, Fm, function (v) { Fm = v; draw(); }, function (v) { return fmt(v, 0); });
-    slider(K, 'angle θ', 0, 90, 5, th, function (v) { th = v; draw(); }, function (v) { return fmt(v, 0) + '°'; });
+    var sw = slider(K, 'angle θ', 0, 90, 5, th, function (v) { th = v; draw(); }, function (v) { return fmt(v, 0) + '°'; });
+    sweep(K, sw, 0, 90, 5);
     slider(K, 'distance (m)', 1, 14, 1, d, function (v) { d = v; draw(); }, function (v) { return fmt(v, 0); });
     draw();
   };
@@ -387,7 +445,8 @@
     }
     S.rotControls(u, draw);
     var K = bar(u);
-    slider(K, 'angle θ', 0, 180, 5, th, function (v) { th = v; draw(); }, function (v) { return fmt(v, 0) + '°'; });
+    var sr = slider(K, 'angle θ', 0, 180, 5, th, function (v) { th = v; draw(); }, function (v) { return fmt(v, 0) + '°'; });
+    sweep(K, sr, 0, 180, 5);
     slider(K, '|b|', 1, 4, 1, mb, function (v) { mb = v; draw(); }, function (v) { return fmt(v, 0); });
     var bsw = button(K, 'swap order (b×a)', function () { swap = !swap; bsw.classList.toggle('on', swap); draw(); });
     draw();
@@ -447,7 +506,8 @@
     }
     var K = bar(u);
     slider(K, 'distance r (m)', 0.5, 6, 0.5, r, function (v) { r = v; draw(); }, function (v) { return fmt(v, 1); });
-    slider(K, 'angle θ', 0, 180, 5, th, function (v) { th = v; draw(); }, function (v) { return fmt(v, 0) + '°'; });
+    var sq = slider(K, 'angle θ', 0, 180, 5, th, function (v) { th = v; draw(); }, function (v) { return fmt(v, 0) + '°'; });
+    sweep(K, sq, 0, 180, 5);
     slider(K, 'force (N)', 1, 10, 1, Fm, function (v) { Fm = v; draw(); }, function (v) { return fmt(v, 0); });
     draw();
   };

@@ -176,8 +176,13 @@
   }
   window.WHAFit = fitWide;
   window.addEventListener('resize', function () { setTimeout(fitWide, 60); });   /* the event argument is not a root: fitWide ignores it */
-  document.addEventListener('toggle', function () { setTimeout(fitWide, 30); }, true);
-  document.addEventListener('click', function () { setTimeout(fitWide, 80); });
+  /* refit only the card that was touched: refitting a whole 200-question page made every click slow */
+  function refit(target, wait) {
+    var card = target && target.closest && main.contains(target) ? target.closest('.mcq, article, details.set') : null;
+    setTimeout(function () { fitWide(card && card.isConnected ? card : null); }, wait);
+  }
+  document.addEventListener('toggle', function (e) { refit(e.target, 30); }, true);
+  document.addEventListener('click', function (e) { refit(e.target, 80); });
 
   function setup() {
     var hero = main.querySelector('.hero');
@@ -210,7 +215,7 @@
   /* ---------- graph tools: zoom, move, and lines drawn by press, drag and release ---------- */
   var lastGraph = null;
   function graphTools(svg) {
-    if (svg.__tools || svg.closest('.katex')) return;
+    if (svg.__tools || svg.closest('.katex') || svg.hasAttribute('data-cam')) return;
     var base = svg.viewBox.baseVal; if (!base || !base.width) return;
     svg.__tools = true;
     var home = [base.x, base.y, base.width, base.height], vb = home.slice(), mode = false, start = null, live = null, lines = [];

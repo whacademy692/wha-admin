@@ -42,8 +42,14 @@
     });
     var lo = [0, 1, 2].map(function (i) { return Math.min.apply(null, pts.map(function (p) { return p[i]; })); });
     var hi = [0, 1, 2].map(function (i) { return Math.max.apply(null, pts.map(function (p) { return p[i]; })); });
-    var mid = mul(add(lo, hi), 0.5);
-    var R = Math.max.apply(null, pts.map(function (p) { return len(sub(p, mid)); })) || 1;
+    var flags = { grid: true }, ext = Math.max(2, Math.max.apply(null, pts.map(function (p) { return Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])); })));
+    /* each 3D axis reaches just past the data on its side, and the picture is framed to hold the axis tips too */
+    var tips = [0, 1, 2].map(function (i) { return S.ax || Math.max(hi[i], ext * 0.4) * 1.15; });
+    var frame = three ? pts.concat([[0, 0, 0], [tips[0], 0, 0], [0, tips[1], 0], [0, 0, tips[2]]]) : pts;
+    var flo = [0, 1, 2].map(function (i) { return Math.min.apply(null, frame.map(function (p) { return p[i]; })); });
+    var fhi = [0, 1, 2].map(function (i) { return Math.max.apply(null, frame.map(function (p) { return p[i]; })); });
+    var mid = mul(add(flo, fhi), 0.5);
+    var R = Math.max.apply(null, frame.map(function (p) { return len(sub(p, mid)); })) || 1;
 
     if (S.t) host.appendChild(H('div', 'viz-t', S.t));
     var svg = E('svg', { viewBox: '0 0 ' + W + ' ' + Hh, 'class': 'viz-svg viz-wide', role: 'img', 'aria-label': S.t || 'Diagram' }, null);
@@ -65,9 +71,24 @@
     }
     function P(p) { var r = raw(p); return [ox + r[0] * k, oy - r[1] * k]; }
 
+    /* squared paper with numbers, drawn wider than the picture so that zooming out still shows it */
+    function grid2(g, boxes) {
+      var nice = [0.5, 1, 2, 5, 10, 20, 50, 100], d = nice[0], i = 0;
+      while (d * k < 26 && i < nice.length - 1) d = nice[++i];
+      var x0 = mid[0] - (ox + W / 2) / k, x1 = mid[0] + (W * 1.5 - ox) / k, y0 = mid[1] - (Hh * 1.5 - oy) / k, y1 = mid[1] + (oy + Hh / 2) / k, v, p;
+      function ln(a, b, zero) { var p1 = P(a), p2 = P(b); E('line', { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], stroke: zero ? '#64748b' : '#cbd5e1', 'stroke-width': zero ? 1.4 : 1 }, g); }
+      function num(q, t, dx, dy) {
+        if (q[0] < 12 || q[0] > W - 12 || q[1] < 10 || q[1] > Hh - 14) return;
+        var e = E('text', { x: q[0] + dx, y: q[1] + dy, 'font-size': 11, fill: '#64748b', 'text-anchor': dx < 0 ? 'end' : 'middle' }, g); e.textContent = t;
+        boxes.push([q[0] + dx - (dx < 0 ? 16 : 8), q[1] + dy - 10, q[0] + dx + (dx < 0 ? 0 : 8), q[1] + dy + 2]);
+      }
+      for (v = Math.ceil(x0 / d) * d; v <= x1; v += d) { ln([v, y0, 0], [v, y1, 0], Math.abs(v) < d / 2); if (Math.abs(v) > d / 2) { p = P([v, 0, 0]); num([p[0], Math.max(0, Math.min(Hh - 18, p[1]))], v, 0, 13); } }
+      for (v = Math.ceil(y0 / d) * d; v <= y1; v += d) { ln([x0, v, 0], [x1, v, 0], Math.abs(v) < d / 2); if (Math.abs(v) > d / 2) { p = P([0, v, 0]); num([Math.max(20, Math.min(W - 14, p[0])), p[1]], v, -5, 4); } }
+    }
+
     function draw() {
       while (svg.firstChild) svg.removeChild(svg.firstChild);
-      var segs = [], boxes = [], want = [], gF = E('g', {}, svg), gL = E('g', {}, svg), gT = E('g', {}, svg);
+      var segs = [], boxes = [], want = [], gG = E('g', {}, svg), gF = E('g', {}, svg), gL = E('g', {}, svg), gT = E('g', {}, svg);
       function line(p, q, c, w, dash, g, solid) {
         var at = { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: c, 'stroke-width': w, 'stroke-linecap': 'round' };
         if (dash) at['stroke-dasharray'] = '6 5';
@@ -80,11 +101,16 @@
         E('polygon', { fill: c, points: [q[0], q[1], q[0] - L * Math.cos(a - 0.38), q[1] - L * Math.sin(a - 0.38), q[0] - L * Math.cos(a + 0.38), q[1] - L * Math.sin(a + 0.38)].join(' ') }, gL);
       }
       function label(anchor, dir, text, c) { if (text) want.push({ p: anchor, d: dir, s: String(text), c: c }); }
-      if (S.ax) {
+      if (three) window.WHACam.planes(gG, P, ext, flags);
+      else grid2(gG, boxes);
+      var axis = S.ax || (three ? ext * 1.12 : 0);
+      if (axis) {
         var o = [0, 0, 0];
         ['x', 'y', 'z'].forEach(function (n, i) {
           if (i === 2 && !three) return;
-          var e = [0, 0, 0]; e[i] = S.ax;
+          var e = [0, 0, 0];
+          /* in 2D the arrow stops inside the picture, so that its name is always seen */
+          e[i] = three ? tips[i] : Math.max(0.5, i ? mid[1] + (oy - 16) / k : mid[0] + (W - 20 - ox) / k);
           var p = P(o), q = P(e); line(p, q, C.h, 1.4); head(p, q, C.h); label(q, [q[0] - p[0], q[1] - p[1]], n, '#64748b');
         });
       }
@@ -174,32 +200,22 @@
       btn('◀ Back', function () { stop(); go(step - 1); });
       btn('Next ▶', function () { stop(); go(step + 1); });
     }
-    if (three) {
-      var turn = slider('Turn', -180, 180, yaw, function (v) { yaw = v; draw(); });
-      var tilt = slider('Tilt', -10, 80, pitch, function (v) { pitch = v; draw(); });
-      var from = null;
-      svg.addEventListener('pointerdown', function (e) { if (e.button) return; from = [e.clientX, e.clientY, yaw, pitch]; try { svg.setPointerCapture(e.pointerId); } catch (x) {} });
-      svg.addEventListener('pointermove', function (e) {
-        if (!from) return;
-        yaw = ((from[2] - (e.clientX - from[0]) * 0.6 + 540) % 360) - 180;
-        pitch = Math.max(-10, Math.min(80, from[3] + (e.clientY - from[1]) * 0.4));
-        turn.value = yaw; tilt.value = pitch; draw();
-      });
-      ['pointerup', 'pointercancel'].forEach(function (n) { svg.addEventListener(n, function () { from = null; }); });
-    }
-    function slider(name, a, b, v, fn) {
-      var l = H('label', 'viz-sl', name + ' '), i = H('input'); i.type = 'range'; i.min = a; i.max = b; i.step = 1; i.value = v;
-      i.addEventListener('input', function () { fn(+i.value); }); l.appendChild(i); ctl.appendChild(l); return i;
-    }
+    var pals = [null, ['#0369a1', '#b91c1c', '#4d7c0f', '#7c3aed'], ['#0f766e', '#c2410c', '#1d4ed8', '#a21caf']], pal = 0, first = [C.a, C.b, C.r, C.c];
+    btn('🎨 Colours', function () { pal = (pal + 1) % pals.length; draw(); });
+    var paint = draw;
+    draw = function () { var use = pals[pal] || first; C.a = use[0]; C.b = use[1]; C.r = use[2]; C.c = use[3]; paint(); C.a = first[0]; C.b = first[1]; C.r = first[2]; C.c = first[3]; };
     say(); draw();
+    if (three) window.WHACam.attach(svg, { home: [yaw, pitch], flags: flags, get: function () { return [yaw, pitch]; }, set: function (y, p) { yaw = y; pitch = p; }, redraw: function () { draw(); } });
   }
 
   function boot() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-scene]:not([data-sc])'), function (el) {
+      if (el.closest('.qfig[hidden]')) return;
       el.setAttribute('data-sc', '1');
       try { build(el); } catch (e) { if (window.console) console.error('scene', e); }
     });
   }
+  window.WHAScene = build;                                     // the PDF draws closed graphs on its own copy of the page
   var earlier = window.WHAViz;
   window.WHAViz = function () { if (earlier) earlier(); boot(); };
 })();
