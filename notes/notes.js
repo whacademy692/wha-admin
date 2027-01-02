@@ -12,7 +12,8 @@
     { cls: 11, sub: MATHS, chapters: [
       { n: 1, key: 'c11m-ch1', title: 'Complex Numbers', about: 'Argand plane, polar form, equations', sign: 'z = x + iy' },
       { n: 2, key: 'c11m-ch2', title: 'Matrices and Determinants', about: 'Determinants, rank, inverse, linear systems', sign: '|A| ≠ 0' },
-      { n: 3, key: 'c11m-ch3', title: 'Vectors', about: 'Dot and cross product, volume, applications', sign: 'a⃗ · b⃗' }] }];
+      { n: 3, key: 'c11m-ch3', title: 'Vectors', about: 'Dot and cross product, volume, applications', sign: 'a⃗ · b⃗' },
+      { n: 4, key: 'c11m-ch4', title: 'Sequences and Series', about: 'A.P., G.P., H.P., sigma, leasing', sign: 'Σ' }] }];
   BOOKS.forEach(function (b) { b.chapters.forEach(function (c) { c.book = b; }); });
   var ALL = BOOKS.reduce(function (list, b) { return list.concat(b.chapters); }, []);
   var $ = function (id) { return document.getElementById(id); };

@@ -100,6 +100,7 @@
       each('.qfig[hidden]', function (x) {
         x.hidden = false;
         if (window.WHAScene) Array.prototype.forEach.call(x.querySelectorAll('[data-scene]'), function (el) { el.textContent = ''; window.WHAScene(el); });
+        if (window.WHASeq) Array.prototype.forEach.call(x.querySelectorAll('[data-seq]'), function (el) { el.textContent = ''; window.WHASeq(el); });
         if (window.WHAStat) Array.prototype.forEach.call(x.querySelectorAll('[data-stat]'), function (el) { el.textContent = ''; window.WHAStat(el); });
       });
       each('.mcq', function (q) { var opts = q.querySelectorAll('.opt'), k = +q.getAttribute('data-key'); if (opts[k]) opts[k].classList.add('ok'); });
